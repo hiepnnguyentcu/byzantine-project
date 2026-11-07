@@ -1,0 +1,123 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{booktabs}
+\usepackage[justification=centering]{caption}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+\tikzset{
+  proc/.style={circle, draw, minimum size=8mm, inner sep=0pt},
+  msg/.style={-{Stealth}, thick},
+}
+
+\newcommand{\OM}[1]{\mathrm{OM}(#1)}
+\newcommand{\attack}{\textsc{Attack}}
+\newcommand{\retreat}{\textsc{Retreat}}
+\newcommand{\todo}[1]{\textbf{[TODO: #1]}}
+
+\title{\Large\bfseries Byzantine Agreement: Simulation and Experimental Analysis}
+\author{
+  Hiep Nguyen\\
+  {\small\itshape COSC 60203 065: Advanced Operating Systems, Fall 2026}
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\section{Theory and predictions}
+
+\subsection{System model and assumptions}
+
+\paragraph{Notation.}
+\begin{itemize}
+  \item $n$ is the total number of processes, commander included.
+    Processes have stable identifiers $0, \dots, n-1$.
+    One of them is the commander and the other $n-1$ are lieutenants.
+    Examples in this report use process $0$ as the commander.
+  \item $m$ is the recursion depth of $\OM{m}$.
+    After the commander's send, messages are relayed $m$ more times.
+    The theorem assumes at most $m$ Byzantine processes.
+  \item $B$ is the set of Byzantine processes in a run.
+    $f = |B|$ is the number of Byzantine processes in $B$.
+    The initial commander may belong to $B$.
+\end{itemize}
+
+\paragraph{Oral-messages model.}
+The simulator implements the unauthenticated oral-messages model of
+Lamport, Shostak and Pease~\cite{lamport1982}.
+Values are \attack{} and \retreat{}.
+\begin{enumerate}[label=\textbf{M\arabic*.}]
+  \item A message sent by a loyal process is delivered with the value it sent
+    (assumption A1 in~\cite{lamport1982}).\newline
+    \textit{Example:} If loyal lieutenant $1$ sends \attack{} to lieutenant
+    $2$, lieutenant $2$ receives \attack{}.
+    \begin{center}
+    \begin{tikzpicture}
+      \node[proc] (l1) {L1};
+      \node[proc, right=4cm of l1] (l2) {L2};
+      \draw[msg] (l1) -- node[above] {\attack{}}
+        node[below] {\small (unchanged)} (l2);
+    \end{tikzpicture}
+    \end{center}
+  \item A receiver knows the identity of the immediate sender
+    (A2 in~\cite{lamport1982}).\newline
+    \textit{Example:} Lieutenant $2$ receives \attack{} and knows it came
+    from lieutenant $1$.
+    \begin{center}
+    \begin{tikzpicture}
+      \node[proc] (l1) {L1};
+      \node[proc, right=4cm of l1, label={[font=\small]below:message received from L1}] (l2) {L2};
+      \draw[msg] (l1) -- node[above] {\attack{}} (l2);
+    \end{tikzpicture}
+    \end{center}
+  \item A missing message is detectable and is replaced by one documented
+    default value (A3 in~\cite{lamport1982}).\newline
+    \textit{Example:} Lieutenant $1$ sends \attack{} to lieutenant $2$, but
+    the message is lost in transit. Lieutenant $2$ detects the missing
+    message and uses the default value (e.g. \retreat{}).
+    \begin{center}
+    \begin{tikzpicture}
+        \node[proc] (l1) {L1};
+        \node[proc, right=4cm of l1, label={[font=\small, align=center]below:no message received\\defaults to \retreat{}}] (l2) {L2};
+        \draw[msg, dashed] (l1) -- node[above] {\attack{}} (l2);
+    \end{tikzpicture}
+    \end{center}
+  \item Messages carry no signatures or transferable proof of an earlier
+    sender's value.\newline
+    \textit{Example:} A lieutenant L1 who receives \attack{} from L2 cannot
+    verify the sender's message value.
+    \begin{center}
+    \begin{tikzpicture}
+      \node[proc] (c) {C};
+      \node[proc, below left=1.2cm and 2cm of c] (l2) {L2};
+      \node[proc, below right=1.2cm and 2cm of c, label={[font=\small, align=center]below:received \attack{} from L2\\unable to verify earlier sender's message value}] (l1) {L1};
+      \draw[msg] (c) -- node[above left] {?} (l2);
+      \draw[msg] (l2) -- node[above] {\attack{}} (l1);
+    \end{tikzpicture}
+    \end{center}
+  \item Loyal processes follow $\OM{m}$ exactly.
+  \item Byzantine processes may collude.
+    The configured fault behavior selects which of the following a Byzantine
+    process does.
+    \begin{itemize}
+      \item \textbf{Equivocation.} The process sends different values to
+        different recipients.\newline
+        \textit{Example:} C sends \attack{} to L1 and \retreat{} to L2.
+      \item \textbf{Value change.} The process forwards a value that differs
+        from the one it received.\newline
+        \textit{Example:} L2 receives \attack{} from C and forwards
+        \retreat{} to L1.
+      \item \textbf{Omission.} The process sends no message to a recipient.\newline
+        \textit{Example:} L2 sends nothing to L1, so L1 uses \retreat{}.
+    \end{itemize}
+\end{enumerate}
+Messages move in synchronous rounds. Each receiver knows when a round ends, and
+any message still missing at that point is treated as omitted. The model leaves
+out authentication, crash recovery and randomization.
+
+
+\end{document}
