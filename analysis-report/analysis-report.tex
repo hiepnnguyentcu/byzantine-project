@@ -119,5 +119,183 @@ Messages move in synchronous rounds. Each receiver knows when a round ends, and
 any message still missing at that point is treated as omitted. The model leaves
 out authentication, crash recovery and randomization.
 
+\subsection{Interactive Consistency and Resilience Boundary}
+
+Pease, Shostak and Lamport introduced interactive consistency as the goal of
+every loyal process holding the same, correct view of the other processes'
+values~\cite{pease1980}.
+With a single sender it reduces to two conditions, evaluated over the
+loyal lieutenants~\cite{lamport1982}:
+\begin{itemize}
+  \item \textbf{IC1 (agreement):} All loyal lieutenants decide the same value.
+  \item \textbf{IC2 (validity):} If the commander is loyal, every loyal
+    lieutenant decides the commander's value.
+\end{itemize}
+Decisions of Byzantine lieutenants are ignored.
+When the commander is Byzantine there is no true value to follow,
+so IC2 is marked not applicable and only IC1 is checked.
+With a loyal commander, IC2 implies IC1.
+
+\paragraph{Resilience boundary.}
+Theorem~1 of~\cite{lamport1982} states that $\OM{m}$ satisfies IC1 and IC2
+whenever $f \le m$ and $n \ge 3m+1$ (equivalently $n > 3m$).
+Two consequences shape the experiments:
+\begin{itemize}
+  \item A qualifying run ($f \le m$, $n \ge 3m+1$) that violates IC1 or IC2
+    signals a simulator defect.
+  \item Below the threshold ($n < 3m+1$) the algorithm has no general guarantee.
+    An individual run may still satisfy IC1 and IC2.
+\end{itemize}
+For a given $n$ the largest $m$ with a guarantee is $\lfloor (n-1)/3 \rfloor$,
+and the recursion itself needs $m \le n-2$ to find distinct path members.
+
+\subsection{Local Decision and Tie-Breaking Policies}
+
+All loyal processes share the following rules:
+\begin{itemize}
+  \item \textbf{Default value:} \retreat{}.
+    A lieutenant that receives no message where one was due substitutes
+    \retreat{}, following~\cite{lamport1982}.
+  \item \textbf{Majority function:}
+    Given a list of values, count the \attack{} entries and the \retreat{}
+    entries.
+    The value with the strictly larger count wins.
+  \item \textbf{Tie rule:} A tie resolves to \retreat{}.
+  \item \textbf{Ordering:}
+    Processes iterate over recipients in ascending identifier order.
+\end{itemize}
+
+\subsection{The \texorpdfstring{$\OM{m}$}{OM(m)} algorithm}
+\label{sec:om}
+
+A run of $\OM{m}$ consists of $m+1$ total rounds of message sending.
+
+\paragraph{Base case ($\mathbf{m = 0}$)}
+The commander sends its value to every lieutenant, who uses the received value or the default if omitted.
+
+\paragraph{Recursive case ($\mathbf{m > 0}$)}
+\begin{enumerate}
+\item The commander sends its value to all lieutenants.
+\item Each lieutenant $i$ acts as a sub-commander, forwarding its received value $v_i$ to every other lieutenants in an $\OM{m-1}$ instance.
+\item Lieutenant $i$ collects the resulting values from every other lieutenant's sub-instance.
+\item Lieutenant $i$ applies a deterministic majority function to $v_i$ and all collected values.
+\end{enumerate}
+
+\paragraph{Message paths.}
+Each message records an ordered path starting with the initial commander and listing every process that forwarded the value.
+The last entry is the immediate sender, and the receiver is omitted.
+\textit{Example:}
+\begin{itemize}
+  \item $[0]$ is the commander's direct send to a lieutenant.
+  \item $[0,2]$ is lieutenant $2$ forwarding the value it received from the commander.
+  \item $[0,2,3]$ is lieutenant $3$ forwarding the value it received from lieutenant $2$.
+\end{itemize}
+A path never repeats a process, so a message is sent only to processes not already on its path.
+On every send, the simulator asserts that:
+\[
+  |\text{path}| + m_{\text{remaining}} = m + 1 .
+\]
+\paragraph{Local evaluation.}
+Lieutenant $i$ evaluates its received message tree bottom-up.
+Let $\mathrm{recv}_i(p)$ denote the value $i$ received along path $p$ (or the default value if omitted).
+For any valid path $p$ excluding $i$, the evaluated value $\mathrm{val}_i(p)$ is defined recursively as:
+\[
+  \mathrm{val}_i(p) =
+  \begin{cases}
+    \mathrm{recv}_i(p) & \text{if } |p| = m+1, \\[4pt]
+    \mathrm{majority}\bigl(\mathrm{recv}_i(p),\
+      \{\mathrm{val}_i(p \cdot j) : j \notin p,\ j \ne i\}\bigr)
+      & \text{if } |p| \le m,
+  \end{cases}
+\]
+where $p \cdot j$ denotes appending forwarder $j$ to path $p$.
+Lieutenant $i$'s final decision is $\mathrm{val}_i([0])$.
+Because every input $\mathrm{recv}_i(\cdot)$ is a message directly addressed to $i$, this evaluation strictly enforces the local-knowledge constraint.
+
+\paragraph{Example: $n = 4$, $m = 1$.}
+Commander $0$ is loyal and sends \attack{}; lieutenant $3$ is Byzantine and relays \retreat{}.
+
+\medskip
+\noindent\textbf{Round 1:} The commander sends \attack{} to every lieutenant.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) {C};
+  \node[proc, below=1.6cm of c] (l1) {L1};
+  \node[proc, left=4cm of l1] (l2) {L2};
+  \node[proc, right=4cm of l1, label={[font=\small]below:Byzantine}] (l3) {L3};
+  \draw[msg] (c) -- node[above left] {\attack{}} (l2);
+  \draw[msg] (c) -- node[right] {\attack{}} (l1);
+  \draw[msg] (c) -- node[above right] {\attack{}} (l3);
+\end{tikzpicture}
+\end{center}
+
+\medskip
+\noindent\textbf{Round 2:} Each lieutenant relays the value it received to the other two. Lieutenant $3$ is Byzantine and relays \retreat{}.
+
+\begin{center}
+\begin{minipage}[t]{0.31\textwidth}
+  \centering
+  \small Lieutenant $1$ relays \attack{}\\[4pt]
+  \begin{tikzpicture}[scale=0.65, transform shape]
+    \node[proc] (l1) at (0,1.6) {L1};
+    \node[proc] (l2) at (-2.2,-0.8) {L2};
+    \node[proc, label={[font=\small]below:Byzantine}] (l3) at (2.2,-0.8) {L3};
+    \draw[msg] (l1) -- node[above left] {\attack{}} (l2);
+    \draw[msg] (l1) -- node[above right] {\attack{}} (l3);
+  \end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.31\textwidth}
+  \centering
+  \small Lieutenant $2$ relays \attack{}\\[4pt]
+  \begin{tikzpicture}[scale=0.65, transform shape]
+    \node[proc] (l1) at (0,1.6) {L1};
+    \node[proc] (l2) at (-2.2,-0.8) {L2};
+    \node[proc, label={[font=\small]below:Byzantine}] (l3) at (2.2,-0.8) {L3};
+    \draw[msg] (l2) -- node[above left] {\attack{}} (l1);
+    \draw[msg] (l2) -- node[below] {\attack{}} (l3);
+  \end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.31\textwidth}
+  \centering
+  \small Lieutenant $3$ relays \retreat{}\\[4pt]
+  \begin{tikzpicture}[scale=0.65, transform shape]
+    \node[proc] (l1) at (0,1.6) {L1};
+    \node[proc] (l2) at (-2.2,-0.8) {L2};
+    \node[proc, label={[font=\small]below:Byzantine}] (l3) at (2.2,-0.8) {L3};
+    \draw[msg] (l3) -- node[above right] {\retreat{}} (l1);
+    \draw[msg] (l3) -- node[below] {\retreat{}} (l2);
+  \end{tikzpicture}
+\end{minipage}
+\end{center}
+
+\medskip
+\noindent\textbf{Decision:} Lieutenant $1$ holds three values and takes the majority.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2) {C};
+  \node[proc, label={[font=\small]below:$\mathrm{majority}(\text{\attack{}}, \text{\attack{}}, \text{\retreat{}}) = \text{\attack{}}$}] (l1) at (0,0) {L1};
+  \node[proc] (l2) at (-3,0) {L2};
+  \node[proc] (l3) at (3,0) {L3};
+  \draw[msg] (c) -- node[right] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[above] {\attack{}} (l1);
+  \draw[msg] (l3) -- node[above] {\retreat{}} (l1);
+\end{tikzpicture}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{@{} c c c c c c @{}}
+  \toprule
+  \textbf{Lieutenant} & \textbf{From C ($[0]$)} & \textbf{From L1 ($[0,1]$)} & \textbf{From L2 ($[0,2]$)} & \textbf{From L3 ($[0,3]$)} & \textbf{Decision} \\
+  \midrule
+  L1 & \attack{} & ---        & \attack{} & \retreat{} & \textbf{\attack{}} \\
+  L2 & \attack{} & \attack{}  & ---       & \retreat{} & \textbf{\attack{}} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+\noindent With $n = 4$ and $m = 1$, the run meets the $n \ge 3m + 1$ resilience threshold. Both loyal lieutenants decide \attack{}, so IC1 and IC2 hold, and the execution sends $3 + 6 = 9$ logical messages in total.
 
 \end{document}
