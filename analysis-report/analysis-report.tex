@@ -298,4 +298,89 @@ Commander $0$ is loyal and sends \attack{}; lieutenant $3$ is Byzantine and rela
 
 \noindent With $n = 4$ and $m = 1$, the run meets the $n \ge 3m + 1$ resilience threshold. Both loyal lieutenants decide \attack{}, so IC1 and IC2 hold, and the execution sends $3 + 6 = 9$ logical messages in total.
 
+
+\subsection{Logical-message recurrence}
+\label{sec:recurrence}
+
+We measure communication overhead by counting every \emph{attempted} point-to-point logical send, including messages omitted by Byzantine processes.
+
+Omissions reduce the number of delivered messages, but they do not change the number of attempted sends.
+
+\paragraph{Recurrence relation.}
+
+Let $L(n, m)$ denote the total logical sends for $n$ processes and recursion depth $m$:
+
+
+$$L(n,0) = n-1, \qquad L(n,m) = (n-1) + (n-1)\,L(n-1,\,m-1) \quad (m > 0).$$
+
+\begin{itemize}
+\item \textbf{Base case.}
+The commander sends one message to each of the $n-1$ lieutenants, with no further relays.
+So $L(n,0) = n-1$.
+
+\item \textbf{Initial broadcast.}
+In $\OM{m}$, the commander first sends its value to all $n-1$ lieutenants.
+These $n-1$ messages are the first term of the recurrence.
+
+\item \textbf{Recursive sub-instances.}
+Each lieutenant acts as the sub-commander of an $\OM{m-1}$ instance among the remaining $n-1$ lieutenants, excluding the original commander.
+Each instance sends $L(n-1,\,m-1)$ messages, so the $n-1$ instances send $(n-1)\,L(n-1,\,m-1)$ in total.
+\end{itemize}
+
+\paragraph{Closed-form derivation.}
+
+Unrolling the recurrence repeatedly until the depth reaches $0$ yields a sum of $m+1$ terms.
+
+For instance, with $n = 4$ and $m = 2$:
+\begin{align*}
+L(4,2) &= 3 + 3 \cdot L(3,1) \\
+&= 3 + 3\bigl(2 + 2 \cdot L(2,0)\bigr) \\
+&= 3 + 3 \cdot 2 + 3 \cdot 2 \cdot 1 = 15.
+\end{align*}
+
+Applying the same expansion for general $n$ and $m$:
+\begin{align*}
+L(n,m) &= (n-1) + (n-1)\,L(n-1,\,m-1) \\
+&= (n-1) + (n-1)\bigl[(n-2) + (n-2)\,L(n-2,\,m-2)\bigr] \\
+&= (n-1) + (n-1)(n-2) + (n-1)(n-2)\,L(n-2,\,m-2) \\
+&\;\;\vdots \\
+&= (n-1) + (n-1)(n-2) + \dots + (n-1)\cdots(n-m)\,L(n-m,0).
+\end{align*}
+
+Substituting the base case $L(n-m,0) = n-m-1$ gives the closed-form summation:
+
+
+$$L(n,m) = \sum_{k=1}^{m+1} (n-1)(n-2)\cdots(n-k) = \sum_{k=1}^{m+1} \frac{(n-1)!}{(n-1-k)!} .$$
+
+Combinatorially, the $k$-th term counts all message paths with $k$ identifiers.
+Each such path is an ordered selection of $k$ distinct lieutenants from the $n-1$ available ones.
+The first $k-1$ are the forwarders, and the last is the receiver.
+
+\paragraph{Domain constraint and scaling.}
+
+Because a message at maximum depth requires $m+1$ path identifiers plus a distinct recipient ($m+2$ unique processes total), the recurrence is valid only when $m \le n-2$.
+
+For fixed $m$, $L(n,m) = \Theta(n^{m+1})$ as $n$ grows.
+
+Table~\ref{tab:counts} illustrates this growth across small test cases and the qualifying resilience boundary ($n = 3m+1$).
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{} r r l r @{}}
+\toprule
+$n$ & $m$ & \textbf{Terms by path length} & $L(n,m)$ \\
+\midrule
+4  & 0 & $3$                                & 3 \\
+4  & 1 & $3 + 6$                            & 9 \\
+4  & 2 & $3 + 6 + 6$                        & 15 \\
+7  & 1 & $6 + 30$                           & 36 \\
+7  & 2 & $6 + 30 + 120$                     & 156 \\
+10 & 3 & $9 + 72 + 504 + 3{,}024$           & 3{,}609 \\
+13 & 4 & $12 + 132 + 1{,}320 + 11{,}880 + 95{,}040$ & 108{,}384 \\
+\bottomrule
+\end{tabular}
+\caption{Predicted logical-message counts. Rows $(4,1)$, $(7,2)$, $(10,3)$, and $(13,4)$ lie on the qualifying boundary $n = 3m+1$.}
+\label{tab:counts}
+\end{table}
+
 \end{document}
