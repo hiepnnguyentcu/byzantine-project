@@ -383,4 +383,529 @@ $n$ & $m$ & \textbf{Terms by path length} & $L(n,m)$ \\
 \label{tab:counts}
 \end{table}
 
+\subsection{Predictions}
+
+From the model definition and recurrence analysis above, we derive theoretical predictions for six scenarios (\textbf{P1}--\textbf{P6}) prior to implementing the simulator. 
+These cases span fault-free execution, standard Byzantine behaviors at the resilience boundary ($n \ge 3m+1$), and failure modes below the threshold ($n < 3m+1$).
+
+\paragraph{Fault behaviors.}
+Every Byzantine process follows a deterministic behavior rule across all messages and recursion depths:
+\begin{itemize}
+  \item \textbf{Corruption:} Sends the logical inverse of the value it received.
+  \item \textbf{Equivocation:} Sends \attack{} to recipients with even IDs and \retreat{} to recipients with odd IDs (we deliberatedly chose this deterministic split ensuring reproducibility without altering theoretical guarantees).
+  \item \textbf{Omission:} Drops the message.
+\end{itemize}
+
+Table~\ref{tab:predictions} lists six predicted outcomes that the simulator must reproduce.
+Each row fixes $n$, $m$, the Byzantine set $B$, and the fault behavior.
+The column $C$ sends gives the commander's input, and the decisions column names the loyal lieutenants and the value each one decides.
+Attempted counts include every logical send, while delivered counts leave out omitted messages.
+
+P1 is the fault-free baseline, so all $L(4,1) = 9$ messages are attempted and delivered.
+P2 corrupts one lieutenant's messages, and the count stays at $9$ because corruption changes values, not delivery.
+P3 uses the same faulty process with omission, which drops that lieutenant's two messages and leaves $7$ of $9$ delivered.
+P4 uses equivocation at the $m = 2$ boundary, with two Byzantine processes among seven, and every message is delivered.
+P5 and P6 fall below the threshold with $n = 3$ and $m = 1$.
+They differ only in the commander's value.
+In P5 the commander is loyal and sends \attack{}, but the lieutenant decides \retreat{}, so IC2 fails.
+In P6 the commander sends \retreat{}, and the decision matches it.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{llllllllr}
+  \toprule
+  ID & $n$ & $m$ & $B$ & Behavior & $C$ sends & Predicted decisions
+     & Att.\ / Del. & Basis \\
+  \midrule
+  P1 & 4 & 1 & $\emptyset$ & None         & A & L1, L2, L3 $\to$ A & 9 / 9     & Theorem \\
+  P2 & 4 & 1 & $\{3\}$     & Corruption   & A & L1, L2 $\to$ A     & 9 / 9     & Theorem \\
+  P3 & 4 & 1 & $\{3\}$     & Omission     & A & L1, L2 $\to$ A     & 9 / 7     & Theorem \\
+  P4 & 7 & 2 & $\{5,6\}$   & Equivocation & A & L1--L4 $\to$ A     & 156 / 156 & Theorem \\
+  P5 & 3 & 1 & $\{2\}$     & Corruption   & A & L1 $\to$ R         & 4 / 4     & Hypothesis \\
+  P6 & 3 & 1 & $\{2\}$     & Corruption   & R & L1 $\to$ R         & 4 / 4     & Hypothesis \\
+  \bottomrule
+\end{tabular}
+\caption{Predicted decisions and message counts (attempted vs.\ delivered). 
+  Scenarios P1--P4 satisfy $f \le m$ and $n \ge 3m+1$; P5--P6 fall below the threshold.}
+\label{tab:predictions}
+\end{table}
+
+\paragraph{P1: Fault-free baseline ($n=4, m=1$).}
+\begin{itemize}
+  \item \textbf{Setup:} No traitors ($B = \emptyset$), loyal commander sends \attack{}.
+  \item \textbf{Evaluation:} Every lieutenant receives \attack{} directly from $C$ and relays from the other two. Each evaluates over $\{\text{A}, \text{A}, \text{A}\}$ and decides \attack{}.
+  Lieutenant $1$'s view is shown below.
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) {C};
+  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:majority of \attack{}, \attack{}, \attack{}}] (l1) {L1};
+  \node[proc, left=4cm of l1] (l2) {L2};
+  \node[proc, right=4cm of l1] (l3) {L3};
+  \draw[msg] (c) -- node[right] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[above] {\attack{}} (l1);
+  \draw[msg] (l3) -- node[above] {\attack{}} (l1);
+\end{tikzpicture}
+\end{center}
+  \item \textbf{Overhead:} Attempts and delivers $L(4,1) = 9$ logical messages.
+\end{itemize}
+
+\paragraph{P2: Single corruption ($n=4, m=1$).}
+\begin{itemize}
+  \item \textbf{Setup:} Traitor $L_3$ corrupts messages; loyal commander sends \attack{} (traced in Section~\ref{sec:om}).
+  \item \textbf{Evaluation:} $L_3$ receives \attack{} but relays \retreat{} to $L_1$ and $L_2$. Each loyal lieutenant evaluates over $\{\text{A}, \text{A}, \text{R}\}$ and decides \attack{}.
+  Lieutenant $1$'s view is shown below.
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) {C};
+  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:majority of \attack{}, \attack{}, \retreat{}}] (l1) {L1};
+  \node[proc, left=4cm of l1] (l2) {L2};
+  \node[proc, right=4cm of l1, label={[font=\small]below:Byzantine}] (l3) {L3};
+  \draw[msg] (c) -- node[right] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[above] {\attack{}} (l1);
+  \draw[msg] (l3) -- node[above] {\retreat{}} (l1);
+\end{tikzpicture}
+\end{center}
+  \item \textbf{Overhead:} Corruption alters content without dropping transmissions, delivering all $9$ attempted messages.
+\end{itemize}
+
+\paragraph{P3: Single omission ($n=4, m=1$).}
+\begin{itemize}
+  \item \textbf{Setup:} Traitor $L_3$ omits all outgoing relay messages.
+  \item \textbf{Evaluation:} $L_1$ and $L_2$ substitute the default value for missing path $[0,3]$:
+\begin{center}
+\begin{tabular}{lcccc}
+  \toprule
+  Lieutenant & $[0]$ & Relayed values & Majority input & Decision \\
+  \midrule
+  1 & A & $[0,2]{=}$A, $[0,3]{=}$omitted $\to$ R & A, A, R & \attack{} \\
+  2 & A & $[0,1]{=}$A, $[0,3]{=}$omitted $\to$ R & A, A, R & \attack{} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+  Lieutenant $1$'s view is shown below.
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) {C};
+  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:majority of \attack{}, \attack{}, \retreat{}\\(default)}] (l1) {L1};
+  \node[proc, left=4cm of l1] (l2) {L2};
+  \node[proc, right=4cm of l1, label={[font=\small]below:Byzantine}] (l3) {L3};
+  \draw[msg] (c) -- node[right] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[above] {\attack{}} (l1);
+  \draw[msg, dashed] (l3) -- node[above] {(none)} (l1);
+\end{tikzpicture}
+\end{center}
+  \item \textbf{Overhead:} The protocol attempts $9$ sends, but omission drops $2$, resulting in $7$ delivered messages.
+\end{itemize}
+
+\paragraph{P4: Equivocation at the $m=2$ boundary ($n=7, m=2$).}
+\begin{itemize}
+  \item \textbf{Setup:} Two traitors ($f = 2 = m$) at the qualifying boundary $n = 7 = 3m+1$ execute equivocation.
+  \item \textbf{Evaluation:} The theorem guarantees loyal lieutenants $L_1$ through $L_4$ all decide \attack{}, though intermediate tree evaluations vary depending on the traitors' split transmissions.
+  Lieutenant $1$ uses the value that each sub-instance decides, shown on each arrow.
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.4) {C};
+  \node[proc] (l1) at (0,0) {L1};
+  \node[font=\small, align=center] at (0,-2.6) {majority of four \attack{}, two \retreat{}};
+  \node[proc] (l2) at (-4.5,1.4) {L2};
+  \node[proc] (l3) at (-4.5,0) {L3};
+  \node[proc] (l4) at (-4.5,-1.4) {L4};
+  \node[proc, label={[font=\small]right:Byzantine}] (l5) at (4.5,0.7) {L5};
+  \node[proc, label={[font=\small]right:Byzantine}] (l6) at (4.5,-0.7) {L6};
+  \draw[msg] (c) -- node[right] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[above, pos=0.6] {\attack{}} (l1);
+  \draw[msg] (l3) -- node[above, pos=0.6] {\attack{}} (l1);
+  \draw[msg] (l4) -- node[below, pos=0.6] {\attack{}} (l1);
+  \draw[msg] (l5) -- node[above, pos=0.6] {\retreat{}} (l1);
+  \draw[msg] (l6) -- node[below, pos=0.6] {\retreat{}} (l1);
+\end{tikzpicture}
+\end{center}
+  \item \textbf{Overhead:} Equivocation transmits every message, yielding $L(7,2) = 156$ attempted and delivered messages.
+\end{itemize}
+
+\paragraph{P5: Sub-threshold failure ($n=3, m=1$), IC2 violated.}
+\begin{itemize}
+  \item \textbf{Setup:} Below threshold ($n = 3 < 3(1)+1$). Traitor $L_2$ corrupts its relay; loyal $C$ sends \attack{}.
+  \item \textbf{Evaluation:} $L_1$ receives $[0]{=}\text{A}$ and $[0,2]{=}\text{R}$, resulting in a tie $\{\text{A}, \text{R}\}$ resolved to default \retreat{}.
+\begin{center}
+\begin{tabular}{lcccc}
+  \toprule
+  Lieutenant & $[0]$ & Relayed values & Majority input & Decision \\
+  \midrule
+  1 & A & $[0,2]{=}$R & A, R (tie) & \retreat{} \\
+  \bottomrule
+\end{tabular}
+\end{center}
+  Lieutenant $1$'s view is shown below.
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) {C};
+  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:tie, so default \retreat{}}] (l1) {L1};
+  \node[proc, right=4cm of l1, label={[font=\small]below:Byzantine}] (l2) {L2};
+  \draw[msg] (c) -- node[left] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[above] {\retreat{}} (l1);
+\end{tikzpicture}
+\end{center}
+  \item \textbf{Compliance:} IC2 fails because $C$ sent \attack{} but $L_1$ decided \retreat{}. IC1 holds trivially (only one loyal lieutenant).
+  \item \textbf{Overhead:} Sends $L(3,1) = 4$ messages.
+\end{itemize}
+
+\paragraph{P6: Sub-threshold baseline ($n=3, m=1$), IC2 holds.}
+\begin{itemize}
+  \item \textbf{Setup:} Identical sub-threshold topology ($n=3, m=1$) and traitor behavior as P5, but $C$ changes its initial order to \retreat{}.
+  \item \textbf{Evaluation:} $L_2$ receives \retreat{} and relays \attack{}. $L_1$ evaluates over $\{\text{R}, \text{A}\}$ (tie) and decides \retreat{}. 
+  Lieutenant $1$'s view is shown below.
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) {C};
+  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:tie, so default \retreat{}}] (l1) {L1};
+  \node[proc, right=4cm of l1, label={[font=\small]below:Byzantine}] (l2) {L2};
+  \draw[msg] (c) -- node[left] {\retreat{}} (l1);
+  \draw[msg] (l2) -- node[above] {\attack{}} (l1);
+\end{tikzpicture}
+\end{center}
+  \item \textbf{Compliance:} Matches the commander's order, so IC2 coincidentally holds.
+  \item \textbf{Overhead:} Sends $L(3,1) = 4$ messages.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{lamport1982}
+L.~Lamport, R.~Shostak, and M.~Pease.
+\newblock The Byzantine generals problem.
+\newblock \emph{ACM Transactions on Programming Languages and Systems},
+  4(3):382--401, 1982.
+
+\bibitem{pease1980}
+M.~Pease, R.~Shostak, and L.~Lamport.
+\newblock Reaching agreement in the presence of faults.
+\newblock \emph{Journal of the ACM}, 27(2):228--234, 1980.
+\end{thebibliography}
+
+\appendix
+\section{Step-by-step traces}
+\label{app:traces}
+
+Each trace lists the rounds in order.
+Round 1 is the commander's send.
+Each later round shows the relays, one lieutenant at a time.
+The last step shows how lieutenant $1$ takes its majority.
+The figures show every message for $n=3$ and $n=4$.
+For $n=7$ the trace is too large to draw, so the figures stop after round 1 and show lieutenant $1$'s view.
+
+\subsection{P1: fault-free baseline ($n=4$, $m=1$)}
+
+Every process is loyal, so every message carries \attack{}.
+
+\paragraph{Round 1.} The commander sends \attack{} to each lieutenant.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.2) {C};
+  \node[proc] (l1) at (-3.5,0) {L1};
+  \node[proc] (l2) at (0,0) {L2};
+  \node[proc] (l3) at (3.5,0) {L3};
+  \draw[msg] (c) -- node[midway, above left] {\attack{}} (l1);
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l2);
+  \draw[msg] (c) -- node[midway, above right] {\attack{}} (l3);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2, relay by L1.} L1 sends \attack{} to L2 and L3.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (0,1.6) {L1};
+  \node[proc] (l2) at (-3,-0.8) {L2};
+  \node[proc] (l3) at (3,-0.8) {L3};
+  \draw[msg] (l1) -- node[midway, sloped, above left] {\attack{}} (l2);
+  \draw[msg] (l1) -- node[midway, sloped, above] {\attack{}} (l3);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2, relay by L2.} L2 sends \attack{} to L1 and L3.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (0,1.6) {L1};
+  \node[proc] (l2) at (-3,-0.8) {L2};
+  \node[proc] (l3) at (3,-0.8) {L3};
+  \draw[msg] (l2) -- node[midway, sloped, above] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[midway, sloped, above] {\attack{}} (l3);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2, relay by L3.} L3 sends \attack{} to L1 and L2.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (0,1.6) {L1};
+  \node[proc] (l2) at (-3,-0.8) {L2};
+  \node[proc] (l3) at (3,-0.8) {L3};
+  \draw[msg] (l3) -- node[midway, sloped, above] {\attack{}} (l1);
+  \draw[msg] (l3) -- node[midway, below] {\attack{}} (l2);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Decision of L1.} L1 holds three \attack{} values and decides \attack{}.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.4) {C};
+  \node[proc] (l1) at (0,0) {L1};
+  \node[proc] (l2) at (-3.5,0) {L2};
+  \node[proc] (l3) at (3.5,0) {L3};
+  \node[font=\small, align=center] at (0,-1.5) {majority of \attack{}, \attack{}, \attack{}};
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[midway, above] {\attack{}} (l1);
+  \draw[msg] (l3) -- node[midway, above] {\attack{}} (l1);
+\end{tikzpicture}
+\end{center}
+
+\subsection{P2: single corruption ($n=4$, $m=1$)}
+
+Traitor L3 corrupts every message it sends.
+
+\paragraph{Round 1.} The commander sends \attack{} to each lieutenant.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.2) {C};
+  \node[proc] (l1) at (-3.5,0) {L1};
+  \node[proc] (l2) at (0,0) {L2};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3.5,0) {L3};
+  \draw[msg] (c) -- node[midway, above left] {\attack{}} (l1);
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l2);
+  \draw[msg] (c) -- node[midway, above right] {\attack{}} (l3);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2, relay by L1.} L1 sends \attack{} to L2 and L3.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (0,1.6) {L1};
+  \node[proc] (l2) at (-3,-0.8) {L2};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3,-0.8) {L3};
+  \draw[msg] (l1) -- node[midway, sloped, above left] {\attack{}} (l2);
+  \draw[msg] (l1) -- node[midway, sloped, above] {\attack{}} (l3);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2, relay by L2.} L2 sends \attack{} to L1 and L3.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (0,1.6) {L1};
+  \node[proc] (l2) at (-3,-0.8) {L2};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3,-0.8) {L3};
+  \draw[msg] (l2) -- node[midway, sloped, above] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[midway, sloped, above] {\attack{}} (l3);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2, relay by L3.} L3 received \attack{} and sends \retreat{} to L1 and L2.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (0,1.6) {L1};
+  \node[proc] (l2) at (-3,-0.8) {L2};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3,-0.8) {L3};
+  \draw[msg] (l3) -- node[midway, sloped, above] {\retreat{}} (l1);
+  \draw[msg] (l3) -- node[midway, below] {\retreat{}} (l2);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Decision of L1.} L1 holds \attack{}, \attack{}, \retreat{} and decides \attack{}.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.4) {C};
+  \node[proc] (l1) at (0,0) {L1};
+  \node[proc] (l2) at (-3.5,0) {L2};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3.5,0) {L3};
+  \node[font=\small, align=center] at (0,-1.5) {majority of \attack{}, \attack{}, \retreat{}};
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[midway, above] {\attack{}} (l1);
+  \draw[msg] (l3) -- node[midway, above] {\retreat{}} (l1);
+\end{tikzpicture}
+\end{center}
+
+\subsection{P3: single omission ($n=4$, $m=1$)}
+
+Traitor L3 sends nothing in round 2.
+
+\paragraph{Round 1.} The commander sends \attack{} to each lieutenant.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.2) {C};
+  \node[proc] (l1) at (-3.5,0) {L1};
+  \node[proc] (l2) at (0,0) {L2};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3.5,0) {L3};
+  \draw[msg] (c) -- node[midway, above left] {\attack{}} (l1);
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l2);
+  \draw[msg] (c) -- node[midway, above right] {\attack{}} (l3);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2, relay by L1.} L1 sends \attack{} to L2 and L3.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (0,1.6) {L1};
+  \node[proc] (l2) at (-3,-0.8) {L2};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3,-0.8) {L3};
+  \draw[msg] (l1) -- node[midway, sloped, above left] {\attack{}} (l2);
+  \draw[msg] (l1) -- node[midway, sloped, above] {\attack{}} (l3);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2, relay by L2.} L2 sends \attack{} to L1 and L3.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (0,1.6) {L1};
+  \node[proc] (l2) at (-3,-0.8) {L2};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3,-0.8) {L3};
+  \draw[msg] (l2) -- node[midway, sloped, above] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[midway, sloped, above] {\attack{}} (l3);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2, relay by L3.} L3 sends nothing to L1 or L2.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (0,1.6) {L1};
+  \node[proc] (l2) at (-3,-0.8) {L2};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3,-0.8) {L3};
+  \draw[msg, dashed] (l3) -- node[midway, sloped, above] {(none)} (l1);
+  \draw[msg, dashed] (l3) -- node[midway, below] {(none)} (l2);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Decision of L1.} The missing message from L3 counts as \retreat{}, so L1 holds \attack{}, \attack{}, \retreat{} and decides \attack{}.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.4) {C};
+  \node[proc] (l1) at (0,0) {L1};
+  \node[proc] (l2) at (-3.5,0) {L2};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3.5,0) {L3};
+  \node[font=\small, align=center] at (0,-1.5) {majority of \attack{}, \attack{}, \retreat{} (default)};
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[midway, above] {\attack{}} (l1);
+  \draw[msg] (l3) -- node[midway, above] {\retreat{}} (l1);
+\end{tikzpicture}
+\end{center}
+
+\subsection{P4: equivocation at the $m=2$ boundary ($n=7$, $m=2$)}
+
+Traitors L5 and L6 equivocate. They send \attack{} to even identifiers and \retreat{} to odd identifiers.
+
+\paragraph{Round 1.} The commander sends \attack{} to each of the six lieutenants.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.6) {C};
+  \node[proc] (l1) at (-5,0) {L1};
+  \node[proc] (l2) at (-3,0) {L2};
+  \node[proc] (l3) at (-1,0) {L3};
+  \node[proc] (l4) at (1,0) {L4};
+  \node[proc, label={[font=\small]below:Byzantine}] (l5) at (3,0) {L5};
+  \node[proc, label={[font=\small]below:Byzantine}] (l6) at (5,0) {L6};
+  \draw[msg] (c) -- (l1);
+  \draw[msg] (c) -- (l2);
+  \draw[msg] (c) -- (l3);
+  \draw[msg] (c) -- (l4);
+  \draw[msg] (c) -- (l5);
+  \draw[msg] (c) -- (l6);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Later rounds.} Rounds 2 and 3 add 150 sends: 30 in round 2 and 120 in round 3. Drawing them all would not show anything new, so the lieutenant $1$ view in the P4 entry of Section~1.6 stands in for them.
+
+\subsection{P5: sub-threshold failure ($n=3$, $m=1$)}
+
+Traitor L2 corrupts its relay. The commander sends \attack{}.
+
+\paragraph{Round 1.} The commander sends \attack{} to L1 and L2.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.2) {C};
+  \node[proc] (l1) at (-3,0) {L1};
+  \node[proc, label={[font=\small]below:Byzantine}] (l2) at (3,0) {L2};
+  \draw[msg] (c) -- node[midway, above left] {\attack{}} (l1);
+  \draw[msg] (c) -- node[midway, above right] {\attack{}} (l2);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2.} L1 sends \attack{} to L2. L2 received \attack{} and sends \retreat{} to L1.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (-3,0) {L1};
+  \node[proc, label={[font=\small]below:Byzantine}] (l2) at (3,0) {L2};
+  \draw[msg] (l1) to[bend left=30] node[above] {\attack{}} (l2);
+  \draw[msg] (l2) to[bend left=30] node[below] {\retreat{}} (l1);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Decision of L1.} L1 holds \attack{} and \retreat{}. The count is a tie, so L1 decides \retreat{}.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.4) {C};
+  \node[proc] (l1) at (0,0) {L1};
+  \node[proc, label={[font=\small]below:Byzantine}] (l2) at (3.5,0) {L2};
+  \node[font=\small, align=center] at (0,-1.5) {tie, so default \retreat{}};
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l1);
+  \draw[msg] (l2) -- node[midway, above] {\retreat{}} (l1);
+\end{tikzpicture}
+\end{center}
+
+\subsection{P6: sub-threshold baseline ($n=3$, $m=1$)}
+
+Same traitor as P5. The commander sends \retreat{}.
+
+\paragraph{Round 1.} The commander sends \retreat{} to L1 and L2.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.2) {C};
+  \node[proc] (l1) at (-3,0) {L1};
+  \node[proc, label={[font=\small]below:Byzantine}] (l2) at (3,0) {L2};
+  \draw[msg] (c) -- node[midway, above left] {\retreat{}} (l1);
+  \draw[msg] (c) -- node[midway, above right] {\retreat{}} (l2);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Round 2.} L1 sends \retreat{} to L2. L2 received \retreat{} and sends \attack{} to L1.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (l1) at (-3,0) {L1};
+  \node[proc, label={[font=\small]below:Byzantine}] (l2) at (3,0) {L2};
+  \draw[msg] (l1) to[bend left=30] node[above] {\retreat{}} (l2);
+  \draw[msg] (l2) to[bend left=30] node[below] {\attack{}} (l1);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Decision of L1.} L1 holds \retreat{} and \attack{}. The count is a tie, so L1 decides \retreat{}.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.4) {C};
+  \node[proc] (l1) at (0,0) {L1};
+  \node[proc, label={[font=\small]below:Byzantine}] (l2) at (3.5,0) {L2};
+  \node[font=\small, align=center] at (0,-1.5) {tie, so default \retreat{}};
+  \draw[msg] (c) -- node[midway, right] {\retreat{}} (l1);
+  \draw[msg] (l2) -- node[midway, above] {\attack{}} (l1);
+\end{tikzpicture}
+\end{center}
+
+\end{document}
+
 \end{document}
