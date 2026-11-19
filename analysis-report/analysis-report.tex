@@ -406,9 +406,8 @@ P2 corrupts one lieutenant's messages, and the count stays at $9$ because corrup
 P3 uses the same faulty process with omission, which drops that lieutenant's two messages and leaves $7$ of $9$ delivered.
 P4 uses equivocation at the $m = 2$ boundary, with two Byzantine processes among seven, and every message is delivered.
 P5 and P6 fall below the threshold with $n = 3$ and $m = 1$.
-They differ only in the commander's value.
-In P5 the commander is loyal and sends \attack{}, but the lieutenant decides \retreat{}, so IC2 fails.
-In P6 the commander sends \retreat{}, and the decision matches it.
+In P5 the commander is loyal and sends \attack{}, but traitor $L_2$ corrupts its relay, so the lieutenant decides \retreat{} and IC2 fails.
+In P6 the commander sends \retreat{}, and traitor $L_2$ omits its relay. The default fills the gap, so the decision matches the order and IC2 holds.
 
 \begin{table}[h]
 \centering
@@ -423,7 +422,7 @@ In P6 the commander sends \retreat{}, and the decision matches it.
   P3 & 4 & 1 & $\{3\}$     & Omission     & A & L1, L2 $\to$ A     & 9 / 7     & Theorem \\
   P4 & 7 & 2 & $\{5,6\}$   & Equivocation & A & L1--L4 $\to$ A     & 156 / 156 & Theorem \\
   P5 & 3 & 1 & $\{2\}$     & Corruption   & A & L1 $\to$ R         & 4 / 4     & Hypothesis \\
-  P6 & 3 & 1 & $\{2\}$     & Corruption   & R & L1 $\to$ R         & 4 / 4     & Hypothesis \\
+  P6 & 3 & 1 & $\{2\}$     & Omission     & R & L1 $\to$ R         & 4 / 3     & Hypothesis \\
   \bottomrule
 \end{tabular}
 \caption{Predicted decisions and message counts (attempted vs.\ delivered). 
@@ -551,22 +550,22 @@ In P6 the commander sends \retreat{}, and the decision matches it.
   \item \textbf{Overhead:} Sends $L(3,1) = 4$ messages.
 \end{itemize}
 
-\paragraph{P6: Sub-threshold baseline ($n=3, m=1$), IC2 holds.}
+\paragraph{P6: Sub-threshold omission ($n=3, m=1$), IC2 holds.}
 \begin{itemize}
-  \item \textbf{Setup:} Identical sub-threshold topology ($n=3, m=1$) and traitor behavior as P5, but $C$ changes its initial order to \retreat{}.
-  \item \textbf{Evaluation:} $L_2$ receives \retreat{} and relays \attack{}. $L_1$ evaluates over $\{\text{R}, \text{A}\}$ (tie) and decides \retreat{}. 
+  \item \textbf{Setup:} Same sub-threshold topology ($n=3, m=1$) as P5. Traitor $L_2$ omits its relay to $L_1$; loyal $C$ sends \retreat{}.
+  \item \textbf{Evaluation:} $L_1$ receives $[0]{=}\text{R}$, and the relay $[0,2]$ is omitted. $L_1$ substitutes the default \retreat{}, so both inputs are \retreat{} and $L_1$ decides \retreat{}.
   Lieutenant $1$'s view is shown below.
 \begin{center}
 \begin{tikzpicture}
   \node[proc] (c) {C};
-  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:tie, so default \retreat{}}] (l1) {L1};
+  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:majority of \retreat{}, \retreat{}\\(default)}] (l1) {L1};
   \node[proc, right=4cm of l1, label={[font=\small]below:Byzantine}] (l2) {L2};
-  \draw[msg] (c) -- node[left] {\retreat{}} (l1);
-  \draw[msg] (l2) -- node[above] {\attack{}} (l1);
+  \draw[msg] (c) -- node[right] {\retreat{}} (l1);
+  \draw[msg, dashed] (l2) -- node[above] {(none)} (l1);
 \end{tikzpicture}
 \end{center}
-  \item \textbf{Compliance:} Matches the commander's order, so IC2 coincidentally holds.
-  \item \textbf{Overhead:} Sends $L(3,1) = 4$ messages.
+  \item \textbf{Compliance:} $C$ sent \retreat{} and $L_1$ decided \retreat{}, so IC2 holds.
+  \item \textbf{Overhead:} Attempts $L(3,1) = 4$ messages. Omission drops one, leaving $3$ delivered.
 \end{itemize}
 
 \begin{thebibliography}{9}
@@ -866,9 +865,9 @@ Traitor L2 corrupts its relay. The commander sends \attack{}.
 \end{tikzpicture}
 \end{center}
 
-\subsection{P6: sub-threshold baseline ($n=3$, $m=1$)}
+\subsection{P6: sub-threshold omission ($n=3$, $m=1$)}
 
-Same traitor as P5. The commander sends \retreat{}.
+Traitor L2 omits its relay. The commander sends \retreat{}.
 
 \paragraph{Round 1.} The commander sends \retreat{} to L1 and L2.
 
@@ -882,27 +881,27 @@ Same traitor as P5. The commander sends \retreat{}.
 \end{tikzpicture}
 \end{center}
 
-\paragraph{Round 2.} L1 sends \retreat{} to L2. L2 received \retreat{} and sends \attack{} to L1.
+\paragraph{Round 2.} L1 sends \retreat{} to L2. L2 omits its relay to L1.
 
 \begin{center}
 \begin{tikzpicture}
   \node[proc] (l1) at (-3,0) {L1};
   \node[proc, label={[font=\small]below:Byzantine}] (l2) at (3,0) {L2};
   \draw[msg] (l1) to[bend left=30] node[above] {\retreat{}} (l2);
-  \draw[msg] (l2) to[bend left=30] node[below] {\attack{}} (l1);
+  \draw[msg, dashed] (l2) to[bend left=30] node[below] {(none)} (l1);
 \end{tikzpicture}
 \end{center}
 
-\paragraph{Decision of L1.} L1 holds \retreat{} and \attack{}. The count is a tie, so L1 decides \retreat{}.
+\paragraph{Decision of L1.} L1 holds \retreat{} from C. The relay from L2 is missing, so L1 substitutes the default \retreat{}. Both values agree, so L1 decides \retreat{}.
 
 \begin{center}
 \begin{tikzpicture}
   \node[proc] (c) at (0,2.4) {C};
   \node[proc] (l1) at (0,0) {L1};
   \node[proc, label={[font=\small]below:Byzantine}] (l2) at (3.5,0) {L2};
-  \node[font=\small, align=center] at (0,-1.5) {tie, so default \retreat{}};
+  \node[font=\small, align=center] at (0,-1.5) {majority of \retreat{}, \retreat{} (default)};
   \draw[msg] (c) -- node[midway, right] {\retreat{}} (l1);
-  \draw[msg] (l2) -- node[midway, above] {\attack{}} (l1);
+  \draw[msg, dashed] (l2) -- node[midway, above] {(none)} (l1);
 \end{tikzpicture}
 \end{center}
 
