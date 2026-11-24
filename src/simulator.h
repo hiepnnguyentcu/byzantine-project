@@ -52,7 +52,13 @@ struct Decision {
 struct RunResult {
   std::vector<SendRecord> sends;
   std::vector<Decision> decisions;
+  int attempted_messages = 0; // Number of messages in the log
+  int expected_messages = 0; // Message count L(n, m) from the recurrence
 };
+
+// ExpectedMessageCount returns L(n, m), the number of sends OM(m) makes.
+// L(n, 0) = n - 1 and L(n, m) = (n - 1) + (n - 1) * L(n - 1, m - 1).
+int ExpectedMessageCount(int n, int m);
 
 // Function for counting and return the majority vote.
 // A tie returns tie_value.

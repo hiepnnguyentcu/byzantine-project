@@ -73,11 +73,13 @@ static void TestMajorityAndTie() {
 
 // CheckFaultFree runs one scenario with no traitors.
 // Every lieutenant must decide the commander's order.
+// The number of sends must match L(n, m).
 static void CheckFaultFree(int n, int m, const std::string& order) {
   RunResult result = RunSimulation(MakeScenario(n, m, order));
-  Check(AllDecide(result, order), "fault-free n=" + std::to_string(n) +
-                                      " m=" + std::to_string(m) + " " +
-                                      order);
+  bool ok = AllDecide(result, order) &&
+            result.attempted_messages == result.expected_messages;
+  Check(ok, "fault-free n=" + std::to_string(n) + " m=" + std::to_string(m) +
+                " " + order);
 }
 
 // TestFaultFree covers the base case OM(0) and the recursive cases OM(1)
@@ -91,10 +93,46 @@ static void TestFaultFree() {
   CheckFaultFree(7, 2, "RETREAT");
 }
 
+// ClosedForm adds the terms (n - 1) + (n - 1)(n - 2) + ... with m + 1 terms.
+static int ClosedForm(int n, int m) {
+  int total = 0;
+  int term = 1;
+  for (int k = 1; k <= m + 1; ++k) {
+    term = term * (n - k);
+    total = total + term;
+  }
+  return total;
+}
+
+// TestRecurrence checks L(n, m) against the table in the Phase 1 report.
+// It then checks that every run sends exactly L(n, m) messages.
+// The closed form must agree for every n from 2 to 8.
+static void TestRecurrence() {
+  Check(ExpectedMessageCount(4, 0) == 3 && ExpectedMessageCount(4, 1) == 9 &&
+            ExpectedMessageCount(4, 2) == 15 &&
+            ExpectedMessageCount(7, 1) == 36 &&
+            ExpectedMessageCount(7, 2) == 156 &&
+            ExpectedMessageCount(10, 3) == 3609,
+        "L(n,m) matches report table");
+  bool all_match = true;
+  for (int n = 2; n <= 8; ++n) {
+    for (int m = 0; m <= n - 2; ++m) {
+      RunResult result = RunSimulation(MakeScenario(n, m, "ATTACK"));
+      int expected = ExpectedMessageCount(n, m);
+      if (result.attempted_messages != expected ||
+          ClosedForm(n, m) != expected) {
+        all_match = false;
+      }
+    }
+  }
+  Check(all_match, "attempted messages equal recurrence and closed form");
+}
+
 // main runs every test and returns 1 when any check failed.
 int main() {
   TestMajorityAndTie();
   TestFaultFree();
+  TestRecurrence();
   if (failure_count == 0) {
     std::cout << "ALL TESTS PASSED\n";
     return 0;

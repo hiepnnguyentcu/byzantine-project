@@ -4,6 +4,14 @@
 #include <string>
 #include <vector>
 
+// ExpectedMessageCount follows the recurrence down to the base case m = 0.
+int ExpectedMessageCount(int n, int m) {
+  if (m == 0) {
+    return n - 1;
+  }
+  return (n - 1) + (n - 1) * ExpectedMessageCount(n - 1, m - 1);
+}
+
 // Majority counts the ATTACK and RETREAT votes and returns the larger side.
 // Any value other than ATTACK counts as RETREAT.
 std::string Majority(const std::vector<Vote>& votes,
@@ -94,34 +102,62 @@ std::string Simulation::Send(const Path& path, int receiver,
 // The first vote is the value the receiver got directly.
 // Each later vote is the majority result of a sub-instance led by
 // another receiver.
+//
+// Dry run with n = 4, m = 1, commander 0 and order ATTACK (A):
+//   OralMessages([0], A)
+//     0 sends A to 1, 2 and 3
+//     votes = {1: [0:A], 2: [0:A], 3: [0:A]}
+//     path length 1 < m + 1 = 2 -> each receiver relays
+//     relayer 1: OralMessages([0,1], A)
+//       1 sends A to 2 and 3
+//       path length 2 == m + 1 -> base case returns {2: [1:A], 3: [1:A]}
+//       votes[2] gets 1:Majority([A]) = 1:A
+//       votes[3] gets 1:Majority([A]) = 1:A
+//     relayer 2: OralMessages([0,2], A) -> votes[1] and votes[3] get 2:A
+//     relayer 3: OralMessages([0,3], A) -> votes[1] and votes[2] get 3:A
+//     returns {1: [0:A, 2:A, 3:A],
+//              2: [0:A, 1:A, 3:A],
+//              3: [0:A, 1:A, 2:A]}
+//   9 sends in total, which matches L(4, 1) = 9
+
 std::map<int, std::vector<Vote>> Simulation::OralMessages(
     const Path& path, const std::string& value) {
+  
+  // current commander sends a message to every other process
+  // receivers are the processes not on the path yet
   std::vector<int> receivers = IdsNotOnPath(path, scenario_.n);
+  // votes maps each receiver to the list of votes it collects
   std::map<int, std::vector<Vote>> votes;
   for (int receiver : receivers) {
     Vote received;
-    received.from = path.back();
-    received.value = Send(path, receiver, value);
-    votes[receiver].push_back(received);
+    received.from = path.back(); // sender of this instance
+    received.value = Send(path, receiver, value); // what the receiver gets
+    votes[receiver].push_back(received); // direct value is always vote 0
   }
 
-  int level = path.size();
+  // base case m = 0: stop and keep direct values
+  int level = path.size(); // number of processes on the path
   if (level == scenario_.m + 1) {
     return votes;
   }
 
-  for (int leader : receivers) {
-    std::string leader_value = votes[leader][0].value;
+  // each process relays the message via recursion
+  for (int relayer : receivers) {
+    // votes[relayer][0] is the message value the relayer got directly from path.back()
+    std::string value_to_relay = votes[relayer][0].value;
+    // the relayer becomes the sender of a smaller OM instance
     std::map<int, std::vector<Vote>> sub_votes =
-        OralMessages(ExtendPath(path, leader), leader_value);
-    for (int receiver : receivers) {
-      if (receiver == leader) {
+        OralMessages(ExtendPath(path, relayer), value_to_relay);
+    // skip self
+    for (int other_receiver : receivers) {
+      if (other_receiver == relayer) {
         continue;
       }
+      // squash what other_receiver heard in the sub-instance into one vote
       Vote result;
-      result.from = leader;
-      result.value = Majority(sub_votes[receiver], scenario_.tie_value);
-      votes[receiver].push_back(result);
+      result.from = relayer; // the vote is about the relayer's value
+      result.value = Majority(sub_votes[other_receiver], scenario_.tie_value);
+      votes[other_receiver].push_back(result);
     }
   }
   return votes;
@@ -146,6 +182,8 @@ RunResult Simulation::Run() {
     result.decisions.push_back(decision);
   }
   result.sends = sends_;
+  result.attempted_messages = sends_.size();
+  result.expected_messages = ExpectedMessageCount(scenario_.n, scenario_.m);
   return result;
 }
 
