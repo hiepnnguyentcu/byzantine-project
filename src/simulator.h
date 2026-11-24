@@ -16,6 +16,8 @@ struct Scenario {
   int commander = 0; // Initial commander process ID
   std::string order = "ATTACK"; // Initial order from comander
   std::string tie_value = "RETREAT"; // Tie-breaking value for majority function
+  std::string default_value = "RETREAT"; // Value used for an omitted message
+  std::map<int, std::string> traitors; // Traitor process ID to its behavior
 };
 
 // A vote records the process ID casting the vote and the vote's value.
@@ -38,6 +40,7 @@ struct SendRecord {
   // "equivocate": drop the message
   std::string action; 
   std::string delivered; // Value of the delivered message
+  bool omitted = false; // True when the sender sent nothing
 };
 
 // Decision defines the final decision from a process based on 
@@ -54,6 +57,9 @@ struct RunResult {
   std::vector<Decision> decisions;
   int attempted_messages = 0; // Number of messages in the log
   int expected_messages = 0; // Message count L(n, m) from the recurrence
+  int delivered_messages = 0; // Number of messages that were not omitted
+  std::string ic1; // "pass" or "fail"
+  std::string ic2; // "pass", "fail" or "not_applicable"
 };
 
 // ExpectedMessageCount returns L(n, m), the number of sends OM(m) makes.

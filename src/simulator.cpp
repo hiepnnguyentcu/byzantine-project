@@ -63,6 +63,57 @@ static Path ExtendPath(const Path& path, int id) {
   return longer;
 }
 
+// IsTraitor checks whether a process ID is in the traitor list.
+static bool IsTraitor(const Scenario& scenario, int id) {
+  return scenario.traitors.count(id) > 0;
+}
+
+// ApplyBehavior returns what a traitor sends instead of the honest value.
+// An omitting traitor sends nothing and gets an empty string back.
+static std::string ApplyBehavior(const std::string& behavior,
+                                 const std::string& honest_value,
+                                 int receiver) {
+  if (behavior == "corrupt") {
+    if (honest_value == "ATTACK") {
+      return "RETREAT";
+    }
+    return "ATTACK";
+  }
+  if (behavior == "equivocate") {
+    if (receiver % 2 == 0) {
+      return "ATTACK";
+    }
+    return "RETREAT";
+  }
+  return "";
+}
+
+// CheckIc1 passes when every loyal lieutenant decided the same value.
+// Run only creates decisions for loyal lieutenants.
+static std::string CheckIc1(const std::vector<Decision>& decisions) {
+  for (const Decision& decision : decisions) {
+    if (decision.value != decisions[0].value) {
+      return "fail";
+    }
+  }
+  return "pass";
+}
+
+// CheckIc2 passes when every loyal lieutenant follows a loyal commander.
+// A traitor commander makes IC2 not applicable.
+static std::string CheckIc2(const Scenario& scenario,
+                            const std::vector<Decision>& decisions) {
+  if (IsTraitor(scenario, scenario.commander)) {
+    return "not_applicable";
+  }
+  for (const Decision& decision : decisions) {
+    if (decision.value != scenario.order) {
+      return "fail";
+    }
+  }
+  return "pass";
+}
+
 // Simulation runs one scenario and keeps the send logs.
 // All levels of the recursion write to the same log.
 class Simulation {
@@ -82,6 +133,8 @@ class Simulation {
 // Send passes a value from the last process on the path to the receiver.
 // It writes one record to the send log.
 // It returns the value the receiver gets.
+// This is the only place where a traitor changes or drops a value.
+// An omitted message gives the receiver the default value.
 std::string Simulation::Send(const Path& path, int receiver,
                              const std::string& value) {
   SendRecord record;
@@ -93,7 +146,16 @@ std::string Simulation::Send(const Path& path, int receiver,
   record.receiver = receiver;
   record.action = "honest";
   record.delivered = value;
+  if (IsTraitor(scenario_, record.sender)) {
+    std::string behavior = scenario_.traitors[record.sender];
+    record.action = behavior;
+    record.delivered = ApplyBehavior(behavior, value, receiver);
+    record.omitted = (behavior == "omit");
+  }
   sends_.push_back(record);
+  if (record.omitted) {
+    return scenario_.default_value; // defaults to default_value
+  }
   return record.delivered;
 }
 
@@ -163,8 +225,9 @@ std::map<int, std::vector<Vote>> Simulation::OralMessages(
   return votes;
 }
 
-// Run starts OM(m) from the commander and builds one decision per
+// Run starts OM(m) from the commander and builds one decision per loyal
 // lieutenant. Each decision is the majority of that lieutenant's votes.
+// It then counts the messages and checks IC1 and IC2.
 RunResult Simulation::Run() {
   Path start;
   start.push_back(scenario_.commander);
@@ -172,7 +235,9 @@ RunResult Simulation::Run() {
 
   RunResult result;
   for (int id = 0; id < scenario_.n; ++id) {
-    if (id == scenario_.commander) {
+    // only loyal lieutenants get a decision
+    // the commander and the traitors are skipped
+    if (id == scenario_.commander || IsTraitor(scenario_, id)) {
       continue;
     }
     Decision decision;
@@ -184,6 +249,13 @@ RunResult Simulation::Run() {
   result.sends = sends_;
   result.attempted_messages = sends_.size();
   result.expected_messages = ExpectedMessageCount(scenario_.n, scenario_.m);
+  for (const SendRecord& record : sends_) {
+    if (!record.omitted) {
+      ++result.delivered_messages;
+    }
+  }
+  result.ic1 = CheckIc1(result.decisions);
+  result.ic2 = CheckIc2(scenario_, result.decisions);
   return result;
 }
 
