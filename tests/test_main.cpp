@@ -1,9 +1,11 @@
 #include <iostream>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
 #include "src/simulator.h"
+#include "src/trace.h"
 
 // failure_count counts the checks that failed in this test run.
 static int failure_count = 0;
@@ -340,6 +342,20 @@ static void TestTheoremAtBoundary(int n, int m) {
                              " m=" + std::to_string(m));
 }
 
+// TestDeterminism runs the same scenario twice and writes both traces.
+// The two traces must be identical byte for byte.
+static void TestDeterminism() {
+  Scenario scenario = MakeScenario(7, 2, "ATTACK");
+  scenario.traitors[5] = "equivocate";
+  scenario.traitors[6] = "equivocate";
+  std::ostringstream first;
+  std::ostringstream second;
+  WriteTrace(scenario, RunSimulation(scenario), first);
+  WriteTrace(scenario, RunSimulation(scenario), second);
+  Check(!first.str().empty() && first.str() == second.str(),
+        "two identical runs give identical traces");
+}
+
 // main runs every test and returns 1 when any check failed.
 int main() {
   TestMajorityAndTie();
@@ -352,6 +368,7 @@ int main() {
   TestPathsAndDepth();
   TestTheoremAtBoundary(4, 1);
   TestTheoremAtBoundary(7, 2);
+  TestDeterminism();
   if (failure_count == 0) {
     std::cout << "ALL TESTS PASSED\n";
     return 0;

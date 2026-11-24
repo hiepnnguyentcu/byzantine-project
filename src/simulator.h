@@ -18,6 +18,7 @@ struct Scenario {
   std::string tie_value = "RETREAT"; // Tie-breaking value for majority function
   std::string default_value = "RETREAT"; // Value used for an omitted message
   std::map<int, std::string> traitors; // Traitor process ID to its behavior
+  std::string trace_path = "trace.jsonl"; // File for the JSON Lines trace
 };
 
 // A vote records the process ID casting the vote and the vote's value.
@@ -61,6 +62,10 @@ struct RunResult {
   std::string ic1; // "pass" or "fail"
   std::string ic2; // "pass", "fail" or "not_applicable"
 };
+
+// TheoremApplies checks the conditions of the OM(m) theorem.
+// It needs n >= 3m + 1 and at most m traitors.
+bool TheoremApplies(const Scenario& scenario);
 
 // ExpectedMessageCount returns L(n, m), the number of sends OM(m) makes.
 // L(n, 0) = n - 1 and L(n, m) = (n - 1) + (n - 1) * L(n - 1, m - 1).

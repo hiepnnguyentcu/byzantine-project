@@ -4,6 +4,19 @@
 #include <string>
 #include <vector>
 
+// TheoremApplies compares n with 3m + 1 and the traitor count with m.
+// It only labels the run and proves nothing.
+// When it returns true the OM(m) theorem says IC1 and IC2 must hold.
+// When it returns false IC1 or IC2 may break.
+bool TheoremApplies(const Scenario& scenario) {
+  int traitor_count = scenario.traitors.size();
+  // OM(m) needs more than three times as many processes as traitors
+  bool enough_processes = scenario.n >= 3 * scenario.m + 1;
+  // m is the most traitors the run is built to survive
+  bool few_traitors = traitor_count <= scenario.m;
+  return enough_processes && few_traitors;
+}
+
 // ExpectedMessageCount follows the recurrence down to the base case m = 0.
 int ExpectedMessageCount(int n, int m) {
   if (m == 0) {
