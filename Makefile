@@ -1,7 +1,7 @@
 CXX = c++
 CXXFLAGS = -std=c++17 -Wall -Wextra -pedantic -O2 -I.
-CORE = src/simulator.cpp src/trace.cpp
-HEADERS = src/simulator.h src/trace.h
+CORE = src/simulator.cpp src/trace.cpp src/cli.cpp
+HEADERS = src/simulator.h src/trace.h src/cli.h
 
 build/tests: $(CORE) $(HEADERS) tests/test_main.cpp
 	mkdir -p build

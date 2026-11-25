@@ -55,6 +55,7 @@ static void WriteRunLine(const Scenario& scenario, std::ostream& out) {
       << ",\"ordering\":\"depth-first recursion and ascending receiver ids\""
       << ",\"corrupt_rule\":\"send the opposite of the honest value\""
       << ",\"equivocate_rule\":\"even id gets ATTACK and odd id gets RETREAT\""
+      << ",\"allow_extra_faults\":" << BoolText(scenario.allow_extra_faults)
       << ",\"theorem_applies\":" << BoolText(TheoremApplies(scenario))
       << ",\"randomness\":\"none\""
       << "}\n";

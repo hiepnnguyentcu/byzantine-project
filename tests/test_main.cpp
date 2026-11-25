@@ -1,9 +1,11 @@
 #include <iostream>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "src/cli.h"
 #include "src/simulator.h"
 #include "src/trace.h"
 
@@ -356,6 +358,68 @@ static void TestDeterminism() {
         "two identical runs give identical traces");
 }
 
+// Rejects checks that parsing or validating the words throws.
+static bool Rejects(const std::vector<std::string>& args) {
+  try {
+    ValidateScenario(ParseArguments(args));
+  } catch (const std::invalid_argument&) {
+    return true;
+  }
+  return false;
+}
+
+// ArgsWith returns "n=4 m=1 order=attack" followed by the extra words.
+static std::vector<std::string> ArgsWith(
+    const std::vector<std::string>& extra) {
+  std::vector<std::string> args = {"n=4", "m=1", "order=attack"};
+  for (const std::string& arg : extra) {
+    args.push_back(arg);
+  }
+  return args;
+}
+
+// TestRejectedInputs feeds one bad command line per check.
+// Every one of them must throw.
+static void TestRejectedInputs() {
+  Check(Rejects({"n=1", "m=0", "order=attack"}), "reject n < 2");
+  Check(Rejects({"n=4", "m=-1", "order=attack"}), "reject m < 0");
+  Check(Rejects({"n=3", "m=3", "order=attack"}), "reject m >= n");
+  Check(Rejects({"n=3", "m=2", "order=attack"}), "reject m > n - 2");
+  Check(Rejects(ArgsWith({"commander=4"})), "reject commander out of range");
+  Check(Rejects({"n=4", "m=1", "order=charge"}), "reject bad order");
+  Check(Rejects(ArgsWith({"traitors=1:lie"})), "reject bad behavior");
+  Check(Rejects(ArgsWith({"traitors=1:omit,1:corrupt"})),
+        "reject duplicate traitor id");
+  Check(Rejects(ArgsWith({"traitors=9:omit"})), "reject traitor out of range");
+  Check(Rejects(ArgsWith({"traitors=1:omit,2:omit"})),
+        "reject more than m traitors");
+  Check(Rejects({"n=4x", "m=1", "order=attack"}), "reject non-integer n");
+  Check(Rejects(ArgsWith({"bogus=1"})), "reject unknown key");
+  Check(Rejects(ArgsWith({"traitors"})), "reject word without '='");
+  Check(Rejects(ArgsWith({"n=5"})), "reject repeated key");
+  Check(Rejects({"n=4", "m=1"}), "reject missing order");
+  Check(Rejects(ArgsWith({"allow-extra-faults=maybe"})),
+        "reject allow-extra-faults not yes or no");
+}
+
+// TestAcceptedInputs checks the smallest valid run and the exploratory flag.
+static void TestAcceptedInputs() {
+  Check(!Rejects({"n=2", "m=0", "order=retreat"}), "accept n=2 m=0");
+  Check(!Rejects(ArgsWith({"traitors=1:omit,2:omit",
+                           "allow-extra-faults=yes"})),
+        "accept extra traitors when allowed");
+  Check(RunSimulation(MakeScenario(2, 0, "ATTACK")).attempted_messages == 1,
+        "n=2 m=0 sends 1 message");
+  Scenario parsed = ParseArguments(
+      {"n=7", "m=2", "order=retreat", "commander=3", "traitors=0:omit",
+       "default=attack", "tie=attack", "out=x.jsonl"});
+  Check(parsed.n == 7 && parsed.m == 2 && parsed.order == "RETREAT" &&
+            parsed.commander == 3 && parsed.traitors[0] == "omit" &&
+            parsed.default_value == "ATTACK" && parsed.tie_value == "ATTACK" &&
+            parsed.trace_path == "x.jsonl",
+        "every key lands in the right field");
+}
+
 // main runs every test and returns 1 when any check failed.
 int main() {
   TestMajorityAndTie();
@@ -369,6 +433,8 @@ int main() {
   TestTheoremAtBoundary(4, 1);
   TestTheoremAtBoundary(7, 2);
   TestDeterminism();
+  TestRejectedInputs();
+  TestAcceptedInputs();
   if (failure_count == 0) {
     std::cout << "ALL TESTS PASSED\n";
     return 0;

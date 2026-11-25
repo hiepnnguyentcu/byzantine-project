@@ -19,6 +19,7 @@ struct Scenario {
   std::string default_value = "RETREAT"; // Value used for an omitted message
   std::map<int, std::string> traitors; // Traitor process ID to its behavior
   std::string trace_path = "trace.jsonl"; // File for the JSON Lines trace
+  bool allow_extra_faults = false; // Allow more than m traitors
 };
 
 // A vote records the process ID casting the vote and the vote's value.
