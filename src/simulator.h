@@ -55,8 +55,8 @@ struct Decision {
 
 // A run result includes send records and decisions from all processes
 struct RunResult {
-  std::vector<SendRecord> sends;
-  std::vector<Decision> decisions;
+  std::vector<SendRecord> sends; // Every message from the run
+  std::vector<Decision> decisions; // Decision from each loyal lieutenant
   int attempted_messages = 0; // Number of messages in the log
   int expected_messages = 0; // Message count L(n, m) from the recurrence
   int delivered_messages = 0; // Number of messages that were not omitted

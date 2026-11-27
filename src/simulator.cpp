@@ -18,6 +18,8 @@ bool TheoremApplies(const Scenario& scenario) {
 }
 
 // ExpectedMessageCount follows the recurrence down to the base case m = 0.
+// m = 0 -> L(n, 0) = n - 1
+// m > 0 -> L(n, m) = (n - 1) + (n - 1) * L(n - 1, m - 1)
 int ExpectedMessageCount(int n, int m) {
   if (m == 0) {
     return n - 1;
@@ -139,8 +141,8 @@ class Simulation {
   std::map<int, std::vector<Vote>> OralMessages(const Path& path,
                                                 const std::string& value);
 
-  Scenario scenario_;
-  std::vector<SendRecord> sends_;
+  Scenario scenario_; // copy of input setting
+  std::vector<SendRecord> sends_; // message log
 };
 
 // Send passes a value from the last process on the path to the receiver.
