@@ -397,6 +397,53 @@ static int RunMatrix(std::ostream& csv, std::ostream& table) {
   return failures;
 }
 
+// kCostSizes lists the n values of the cost-growth runs.
+static const std::vector<int> kCostSizes = {4, 7, 10, 13};
+
+// kCostMaxDepth is the largest m of the cost-growth runs.
+static const int kCostMaxDepth = 4;
+
+// RunCostGrowth runs one fault-free scenario for every n in kCostSizes and
+// every m from 0 to kCostMaxDepth that n allows.
+// It writes the attempted sends as a LaTeX table and returns the number of
+// runs whose count differs from L(n, m).
+static int RunCostGrowth(std::ostream& table) {
+  table << "\\begin{tabular}{@{} r r r r r r @{}}\n\\toprule\n"
+        << "$n$ & $m=0$ & $m=1$ & $m=2$ & $m=3$ & $m=4$ \\\\\n\\midrule\n";
+  int runs = 0;
+  int failures = 0;
+  for (int n : kCostSizes) {
+    table << n;
+    for (int m = 0; m <= kCostMaxDepth; ++m) {
+      // OM(m) needs m + 2 distinct processes on its longest path
+      if (m > n - 2) {
+        table << " & --";
+        continue;
+      }
+      // commander 0 orders ATTACK and every process stays loyal
+      Scenario scenario;
+      scenario.n = n;
+      scenario.m = m;
+      RunResult result = RunSimulation(scenario);
+      ++runs;
+      if (result.attempted_messages != ExpectedMessageCount(n, m)) {
+        std::cout << "FAILED cost growth: n=" << n << " m=" << m
+                  << " attempted " << result.attempted_messages << "\n";
+        ++failures;
+      }
+      // bold marks the boundary n = 3m + 1
+      if (n == 3 * m + 1) {
+        table << " & \\textbf{" << result.attempted_messages << "}";
+      } else {
+        table << " & " << result.attempted_messages;
+      }
+    }
+    table << " \\\\\n";
+  }
+  table << "\\bottomrule\n\\end{tabular}\n";
+  std::cout << "Cost growth: " << runs << " runs\n";
+  return failures;
+}
 
 int main() {
   std::filesystem::create_directories("results/traces");
@@ -407,6 +454,8 @@ int main() {
   std::ofstream csv("results/runs.csv");
   std::ofstream matrix_table("analysis-report/tables/matrix.tex");
   failures += RunMatrix(csv, matrix_table);
+  std::ofstream cost_table("analysis-report/tables/cost.tex");
+  failures += RunCostGrowth(cost_table);
   std::cout << "Experiments finished with " << failures << " failed checks\n";
   return failures > 0 ? 1 : 0;
 }
