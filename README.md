@@ -21,10 +21,11 @@ make clean
 make
 ```
 
-The build produces two programs.
+The build produces three programs.
 
 - `build/om` is the simulator.
 - `build/tests` is the test suite.
+- `build/experiments` runs the Phase 3 experiments.
 
 ## Test
 
@@ -35,6 +36,7 @@ make test
 ```
 
 - It runs the 51 unit checks in `build/tests`, which print `ALL TESTS PASSED` when they all pass.
+- It runs `build/experiments`, which prints `Experiments finished with 0 failed checks` when every experiment check passes.
 - It runs one valid command that must succeed.
 - It runs one invalid command with `n=1` that must exit with a nonzero status.
 
@@ -64,6 +66,37 @@ Trace: build/p3.jsonl
 ```
 
 Run `./build/om help` to print the list of settings.
+
+## Experiments
+
+Run every Phase 3 experiment with one command from the project root.
+
+```
+make experiments
+```
+
+It runs four groups of scenarios and checks each run.
+
+- The six predictions P1 to P6 from Table 2 of the report.
+- The matrix of 1,122 runs over (n, m) pairs (4,1), (7,2), (3,1), (4,2), (5,2) and (6,2), with every traitor set of size 0 to m, every behavior and both orders.
+- Fault-free cost runs for n of 4, 7, 10 and 13 with m from 0 to 4.
+- The Phase 4 runs C1 to C3. C1 and C2 break IC1, and C3 succeeds below the threshold.
+
+It writes these files.
+
+- `results/traces/P1.jsonl` to `P6.jsonl` and `C1.jsonl` to `C3.jsonl` hold the traces.
+- `results/runs.csv` holds one row per matrix run.
+- `analysis-report/tables/predictions.tex`, `matrix.tex`, `cost.tex` and `counterexamples.tex` hold the report tables.
+
+Each counterexample can also be rerun on its own.
+
+```
+./build/om n=3 m=0 order=attack traitors=0:equivocate allow-extra-faults=yes out=build/c1.jsonl
+./build/om n=4 m=2 order=attack traitors=1:equivocate out=build/c2.jsonl
+./build/om n=4 m=2 order=retreat traitors=1:equivocate out=build/c3.jsonl
+```
+
+The program exits with a nonzero status when any check fails.
 
 ## Settings
 
