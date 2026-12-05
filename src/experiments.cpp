@@ -76,6 +76,39 @@ static std::vector<Prediction> Predictions() {
 
   return {p1, p2, p3, p4, p5, p6};
 }
+
+// Counterexamples lists the Phase 4 runs outside the theorem's guarantee.
+// C1 and C2 break IC1. C3 runs C2 with the order flipped and succeeds.
+// P5 already serves as the minimal IC2 failure.
+static std::vector<Prediction> Counterexamples() {
+  // smallest IC1 failure overall, f = 1 > m = 0
+  Prediction c1 = MakePrediction("C1", 3, 0);
+  c1.scenario.order = "ATTACK";
+  c1.scenario.traitors = {{0, "equivocate"}};
+  c1.scenario.allow_extra_faults = true;
+  c1.decisions = {{1, "RETREAT"}, {2, "ATTACK"}};
+  c1.attempted = 2;
+  c1.delivered = 2;
+
+  // smallest IC1 failure with f <= m, only n < 3m + 1 is broken
+  Prediction c2 = MakePrediction("C2", 4, 2);
+  c2.scenario.order = "ATTACK";
+  c2.scenario.traitors = {{1, "equivocate"}};
+  c2.decisions = {{2, "ATTACK"}, {3, "RETREAT"}};
+  c2.attempted = 15;
+  c2.delivered = 15;
+
+  // same as C2 with order RETREAT, every tie now matches the order
+  Prediction c3 = MakePrediction("C3", 4, 2);
+  c3.scenario.order = "RETREAT";
+  c3.scenario.traitors = {{1, "equivocate"}};
+  c3.decisions = {{2, "RETREAT"}, {3, "RETREAT"}};
+  c3.attempted = 15;
+  c3.delivered = 15;
+
+  return {c1, c2, c3};
+}
+
 // WriteTraceFile writes the run's JSON Lines trace to the scenario's trace path.
 static void WriteTraceFile(const Scenario& scenario, const RunResult& result) {
   std::ofstream trace_file(scenario.trace_path);
@@ -158,6 +191,7 @@ static int RunPredictions(const std::vector<Prediction>& predictions,
   table << "\\bottomrule\n\\end{tabular}\n";
   return failures;
 }
+
 // kMatrixConfigs lists the (n, m) pairs of the experiment matrix.
 // (4, 1) and (7, 2) sit on the boundary n = 3m + 1. The rest are below it.
 static const std::vector<std::pair<int, int>> kMatrixConfigs = {
@@ -445,17 +479,33 @@ static int RunCostGrowth(std::ostream& table) {
   return failures;
 }
 
+// main runs every experiment and writes the results.
+// It exits with status 1 when any check fails.
 int main() {
   std::filesystem::create_directories("results/traces");
   std::filesystem::create_directories("analysis-report/tables");
-  int failures = 0;
+  int failures = 0; // failed checks over every experiment
+
+  // part 1: P1 to P6 from Table 2 of the report
   std::ofstream prediction_table("analysis-report/tables/predictions.tex");
   failures += RunPredictions(Predictions(), prediction_table);
+
+  // part 2: the full experiment matrix/ one CSV row per run
   std::ofstream csv("results/runs.csv");
   std::ofstream matrix_table("analysis-report/tables/matrix.tex");
   failures += RunMatrix(csv, matrix_table);
+
+  // part 3: fault-free cost growth over n and m
   std::ofstream cost_table("analysis-report/tables/cost.tex");
   failures += RunCostGrowth(cost_table);
+
+  // part 4: Phase 4 counterexamples and the below-threshold success
+  std::ofstream counterexample_table(
+      "analysis-report/tables/counterexamples.tex");
+  failures += RunPredictions(Counterexamples(), counterexample_table);
   std::cout << "Experiments finished with " << failures << " failed checks\n";
-  return failures > 0 ? 1 : 0;
+  if (failures > 0) {
+    return 1;
+  }
+  return 0;
 }
