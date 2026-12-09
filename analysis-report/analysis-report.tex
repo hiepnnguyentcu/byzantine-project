@@ -3,6 +3,11 @@
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath, amssymb, amsthm}
 \usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{float}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
 \usepackage[justification=centering]{caption}
 \usepackage{enumitem}
 \usepackage{hyperref}
@@ -16,7 +21,6 @@
 \newcommand{\OM}[1]{\mathrm{OM}(#1)}
 \newcommand{\attack}{\textsc{Attack}}
 \newcommand{\retreat}{\textsc{Retreat}}
-\newcommand{\todo}[1]{\textbf{[TODO: #1]}}
 
 \title{\Large\bfseries Byzantine Agreement: Simulation and Experimental Analysis}
 \author{
@@ -99,7 +103,7 @@ Values are \attack{} and \retreat{}.
       \draw[msg] (l2) -- node[above] {\attack{}} (l1);
     \end{tikzpicture}
     \end{center}
-  \item Loyal processes follow $\OM{m}$ exactly.
+  \item Loyal processes follow the $\OM{m}$ rules.
   \item Byzantine processes may collude.
     The configured fault behavior selects which of the following a Byzantine
     process does.
@@ -146,8 +150,31 @@ Two consequences shape the experiments:
   \item Below the threshold ($n < 3m+1$) the algorithm has no general guarantee.
     An individual run may still satisfy IC1 and IC2.
 \end{itemize}
-For a given $n$ the largest $m$ with a guarantee is $\lfloor (n-1)/3 \rfloor$,
-and the recursion itself needs $m \le n-2$ to find distinct path members.
+
+\paragraph{Largest guaranteed depth.}
+Solving the threshold for $m$ gives the deepest recursion that still carries a guarantee.
+\[
+  n \ge 3m + 1
+  \;\Longleftrightarrow\;
+  n - 1 \ge 3m
+  \;\Longleftrightarrow\;
+  m \le \frac{n-1}{3}.
+\]
+The depth $m$ is an integer, so for a given $n$ the largest guaranteed depth is $\lfloor (n-1)/3 \rfloor$.
+The guarantee therefore grows only at $n = 4, 7, 10, 13, \dots$, the boundary sizes $3m+1$.
+Sizes $n = 5$ and $n = 6$ tolerate no more Byzantine processes than $n = 4$.
+
+\paragraph{Largest runnable depth.}
+A path lists distinct processes.
+The deepest send of $\OM{m}$ carries a path of $m+1$ processes, the commander followed by $m$ relayers.
+Its receiver must be one more process that is not on the path.
+\newline
+\textit{Example:} With $n = 4$ and $m = 2$ the deepest send has path $[0,1,2]$ and receiver $3$.
+With $m = 3$ the path $[0,1,2,3]$ already holds every process, and no receiver is left.
+\newline
+The deepest send thus needs $m + 2 \le n$ processes, which gives $m \le n-2$.
+Beyond this depth $\OM{m}$ is undefined, and the simulator rejects the run.
+
 
 \subsection{Local Decision and Tie-Breaking Policies}
 
@@ -176,9 +203,11 @@ The commander sends its value to every lieutenant, who uses the received value o
 \paragraph{Recursive case ($\mathbf{m > 0}$)}
 \begin{enumerate}
 \item The commander sends its value to all lieutenants.
-\item Each lieutenant $i$ acts as a sub-commander, forwarding its received value $v_i$ to every other lieutenants in an $\OM{m-1}$ instance.
-\item Lieutenant $i$ collects the resulting values from every other lieutenant's sub-instance.
-\item Lieutenant $i$ applies a deterministic majority function to $v_i$ and all collected values.
+\item Each lieutenant $i$ acts as a sub-commander, forwarding its received value $v_i$ to every other lieutenant in an $\OM{m-1}$ instance.
+\item Lieutenant $i$ takes part as a receiver in every other lieutenant's sub-instance.
+  From the messages it receives there, it derives one value per sub-instance.
+  These values follow $v_i$ in lieutenant $i$'s vote list, which holds $n-1$ values in total.
+\item Lieutenant $i$ applies a deterministic majority function to its vote list.
 \end{enumerate}
 
 \paragraph{Message paths.}
@@ -190,8 +219,9 @@ The last entry is the immediate sender, and the receiver is omitted.
   \item $[0,2]$ is lieutenant $2$ forwarding the value it received from the commander.
   \item $[0,2,3]$ is lieutenant $3$ forwarding the value it received from lieutenant $2$.
 \end{itemize}
-A path never repeats a process, so a message is sent only to processes not already on its path.
-On every send, the simulator asserts that:
+A path does not repeat a process, so a message is sent only to processes not already on its path.
+Every send record in the trace carries the path length as \texttt{round} and the remaining depth as \texttt{depth}.
+The unit test \texttt{TestPathsAndDepth} checks every send of an $n = 6$, $m = 3$ run against
 \[
   |\text{path}| + m_{\text{remaining}} = m + 1 .
 \]
@@ -210,7 +240,6 @@ For any valid path $p$ excluding $i$, the evaluated value $\mathrm{val}_i(p)$ is
 \]
 where $p \cdot j$ denotes appending forwarder $j$ to path $p$.
 Lieutenant $i$'s final decision is $\mathrm{val}_i([0])$.
-Because every input $\mathrm{recv}_i(\cdot)$ is a message directly addressed to $i$, this evaluation strictly enforces the local-knowledge constraint.
 
 \paragraph{Example: $n = 4$, $m = 1$.}
 Commander $0$ is loyal and sends \attack{}; lieutenant $3$ is Byzantine and relays \retreat{}.
@@ -270,7 +299,7 @@ Commander $0$ is loyal and sends \attack{}; lieutenant $3$ is Byzantine and rela
 \end{center}
 
 \medskip
-\noindent\textbf{Decision:} Lieutenant $1$ holds three values and takes the majority.
+\noindent Lieutenant $1$ holds three values and takes the majority.
 
 \begin{center}
 \begin{tikzpicture}
@@ -283,6 +312,23 @@ Commander $0$ is loyal and sends \attack{}; lieutenant $3$ is Byzantine and rela
   \draw[msg] (l3) -- node[above] {\retreat{}} (l1);
 \end{tikzpicture}
 \end{center}
+
+\noindent Lieutenant $2$ also holds three values and takes the majority.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2) {C};
+  \node[proc, label={[font=\small]below:$\mathrm{majority}(\text{\attack{}}, \text{\attack{}}, \text{\retreat{}}) = \text{\attack{}}$}] (l2) at (0,0) {L2};
+  \node[proc] (l1) at (-3,0) {L1};
+  \node[proc] (l3) at (3,0) {L3};
+  \draw[msg] (c) -- node[right] {\attack{}} (l2);
+  \draw[msg] (l1) -- node[above] {\attack{}} (l2);
+  \draw[msg] (l3) -- node[above] {\retreat{}} (l2);
+\end{tikzpicture}
+\end{center}
+
+\noindent Lieutenant $3$ is Byzantine, so no majority is computed for it.
+IC1 and IC2 range over the loyal lieutenants only.
 
 \begin{center}
 \small
@@ -385,14 +431,14 @@ $n$ & $m$ & \textbf{Terms by path length} & $L(n,m)$ \\
 
 \subsection{Predictions}
 
-From the model definition and recurrence analysis above, we derive theoretical predictions for six scenarios (\textbf{P1}--\textbf{P6}) prior to implementing the simulator. 
+From the model definition and recurrence analysis above, we derive theoretical predictions for six scenarios (\textbf{P1}--\textbf{P6}) prior to implementing the simulator.
 These cases span fault-free execution, standard Byzantine behaviors at the resilience boundary ($n \ge 3m+1$), and failure modes below the threshold ($n < 3m+1$).
 
 \paragraph{Fault behaviors.}
 Every Byzantine process follows a deterministic behavior rule across all messages and recursion depths:
 \begin{itemize}
   \item \textbf{Corruption:} Sends the logical inverse of the value it received.
-  \item \textbf{Equivocation:} Sends \attack{} to recipients with even IDs and \retreat{} to recipients with odd IDs (we deliberatedly chose this deterministic split ensuring reproducibility without altering theoretical guarantees).
+  \item \textbf{Equivocation:} Sends \attack{} to recipients with even IDs and \retreat{} to recipients with odd IDs (we deliberately chose this deterministic split ensuring reproducibility without altering theoretical guarantees).
   \item \textbf{Omission:} Drops the message.
 \end{itemize}
 
@@ -402,14 +448,14 @@ The column $C$ sends gives the commander's input, and the decisions column names
 Attempted counts include every logical send, while delivered counts leave out omitted messages.
 
 P1 is the fault-free baseline, so all $L(4,1) = 9$ messages are attempted and delivered.
-P2 corrupts one lieutenant's messages, and the count stays at $9$ because corruption changes values, not delivery.
+P2 corrupts one lieutenant's messages, which changes the delivered value but does not alter the number of messages attempted and delivered.
 P3 uses the same faulty process with omission, which drops that lieutenant's two messages and leaves $7$ of $9$ delivered.
 P4 uses equivocation at the $m = 2$ boundary, with two Byzantine processes among seven, and every message is delivered.
 P5 and P6 fall below the threshold with $n = 3$ and $m = 1$.
 In P5 the commander is loyal and sends \attack{}, but traitor $L_2$ corrupts its relay, so the lieutenant decides \retreat{} and IC2 fails.
 In P6 the commander sends \retreat{}, and traitor $L_2$ omits its relay. The default fills the gap, so the decision matches the order and IC2 holds.
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \small
 \begin{tabular}{llllllllr}
@@ -434,17 +480,16 @@ In P6 the commander sends \retreat{}, and traitor $L_2$ omits its relay. The def
 \begin{itemize}
   \item \textbf{Setup:} No traitors ($B = \emptyset$), loyal commander sends \attack{}.
   \item \textbf{Evaluation:} Every lieutenant receives \attack{} directly from $C$ and relays from the other two. Each evaluates over $\{\text{A}, \text{A}, \text{A}\}$ and decides \attack{}.
-  Lieutenant $1$'s view is shown below.
 \begin{center}
-\begin{tikzpicture}
-  \node[proc] (c) {C};
-  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:majority of \attack{}, \attack{}, \attack{}}] (l1) {L1};
-  \node[proc, left=4cm of l1] (l2) {L2};
-  \node[proc, right=4cm of l1] (l3) {L3};
-  \draw[msg] (c) -- node[right] {\attack{}} (l1);
-  \draw[msg] (l2) -- node[above] {\attack{}} (l1);
-  \draw[msg] (l3) -- node[above] {\attack{}} (l1);
-\end{tikzpicture}
+\begin{tabular}{lcccc}
+  \toprule
+  Lieutenant & $[0]$ & Relayed values & Majority input & Decision \\
+  \midrule
+  1 & A & $[0,2]{=}$A, $[0,3]{=}$A & A, A, A & \attack{} \\
+  2 & A & $[0,1]{=}$A, $[0,3]{=}$A & A, A, A & \attack{} \\
+  3 & A & $[0,1]{=}$A, $[0,2]{=}$A & A, A, A & \attack{} \\
+  \bottomrule
+\end{tabular}
 \end{center}
   \item \textbf{Overhead:} Attempts and delivers $L(4,1) = 9$ logical messages.
 \end{itemize}
@@ -453,17 +498,15 @@ In P6 the commander sends \retreat{}, and traitor $L_2$ omits its relay. The def
 \begin{itemize}
   \item \textbf{Setup:} Traitor $L_3$ corrupts messages; loyal commander sends \attack{} (traced in Section~\ref{sec:om}).
   \item \textbf{Evaluation:} $L_3$ receives \attack{} but relays \retreat{} to $L_1$ and $L_2$. Each loyal lieutenant evaluates over $\{\text{A}, \text{A}, \text{R}\}$ and decides \attack{}.
-  Lieutenant $1$'s view is shown below.
 \begin{center}
-\begin{tikzpicture}
-  \node[proc] (c) {C};
-  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:majority of \attack{}, \attack{}, \retreat{}}] (l1) {L1};
-  \node[proc, left=4cm of l1] (l2) {L2};
-  \node[proc, right=4cm of l1, label={[font=\small]below:Byzantine}] (l3) {L3};
-  \draw[msg] (c) -- node[right] {\attack{}} (l1);
-  \draw[msg] (l2) -- node[above] {\attack{}} (l1);
-  \draw[msg] (l3) -- node[above] {\retreat{}} (l1);
-\end{tikzpicture}
+\begin{tabular}{lcccc}
+  \toprule
+  Lieutenant & $[0]$ & Relayed values & Majority input & Decision \\
+  \midrule
+  1 & A & $[0,2]{=}$A, $[0,3]{=}$R & A, A, R & \attack{} \\
+  2 & A & $[0,1]{=}$A, $[0,3]{=}$R & A, A, R & \attack{} \\
+  \bottomrule
+\end{tabular}
 \end{center}
   \item \textbf{Overhead:} Corruption alters content without dropping transmissions, delivering all $9$ attempted messages.
 \end{itemize}
@@ -482,18 +525,6 @@ In P6 the commander sends \retreat{}, and traitor $L_2$ omits its relay. The def
   \bottomrule
 \end{tabular}
 \end{center}
-  Lieutenant $1$'s view is shown below.
-\begin{center}
-\begin{tikzpicture}
-  \node[proc] (c) {C};
-  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:majority of \attack{}, \attack{}, \retreat{}\\(default)}] (l1) {L1};
-  \node[proc, left=4cm of l1] (l2) {L2};
-  \node[proc, right=4cm of l1, label={[font=\small]below:Byzantine}] (l3) {L3};
-  \draw[msg] (c) -- node[right] {\attack{}} (l1);
-  \draw[msg] (l2) -- node[above] {\attack{}} (l1);
-  \draw[msg, dashed] (l3) -- node[above] {(none)} (l1);
-\end{tikzpicture}
-\end{center}
   \item \textbf{Overhead:} The protocol attempts $9$ sends, but omission drops $2$, resulting in $7$ delivered messages.
 \end{itemize}
 
@@ -501,24 +532,20 @@ In P6 the commander sends \retreat{}, and traitor $L_2$ omits its relay. The def
 \begin{itemize}
   \item \textbf{Setup:} Two traitors ($f = 2 = m$) at the qualifying boundary $n = 7 = 3m+1$ execute equivocation.
   \item \textbf{Evaluation:} The theorem guarantees loyal lieutenants $L_1$ through $L_4$ all decide \attack{}, though intermediate tree evaluations vary depending on the traitors' split transmissions.
-  Lieutenant $1$ uses the value that each sub-instance decides, shown on each arrow.
+  Column $[0,j]$ holds the majority that each lieutenant derives from the $\OM{1}$ sub-instance led by $j$.
+  Traitors $L_5$ and $L_6$ send \attack{} to even identifiers and \retreat{} to odd ones, so odd and even lieutenants hold different votes about them.
 \begin{center}
-\begin{tikzpicture}
-  \node[proc] (c) at (0,2.4) {C};
-  \node[proc] (l1) at (0,0) {L1};
-  \node[font=\small, align=center] at (0,-2.6) {majority of four \attack{}, two \retreat{}};
-  \node[proc] (l2) at (-4.5,1.4) {L2};
-  \node[proc] (l3) at (-4.5,0) {L3};
-  \node[proc] (l4) at (-4.5,-1.4) {L4};
-  \node[proc, label={[font=\small]right:Byzantine}] (l5) at (4.5,0.7) {L5};
-  \node[proc, label={[font=\small]right:Byzantine}] (l6) at (4.5,-0.7) {L6};
-  \draw[msg] (c) -- node[right] {\attack{}} (l1);
-  \draw[msg] (l2) -- node[above, pos=0.6] {\attack{}} (l1);
-  \draw[msg] (l3) -- node[above, pos=0.6] {\attack{}} (l1);
-  \draw[msg] (l4) -- node[below, pos=0.6] {\attack{}} (l1);
-  \draw[msg] (l5) -- node[above, pos=0.6] {\retreat{}} (l1);
-  \draw[msg] (l6) -- node[below, pos=0.6] {\retreat{}} (l1);
-\end{tikzpicture}
+\small
+\begin{tabular}{lcccccccc}
+  \toprule
+  Lieutenant & $[0]$ & $[0,1]$ & $[0,2]$ & $[0,3]$ & $[0,4]$ & $[0,5]$ & $[0,6]$ & Decision \\
+  \midrule
+  1 & A & --- & A & A & A & R & R & \attack{} \\
+  2 & A & A & --- & A & A & A & A & \attack{} \\
+  3 & A & A & A & --- & A & R & R & \attack{} \\
+  4 & A & A & A & A & --- & A & A & \attack{} \\
+  \bottomrule
+\end{tabular}
 \end{center}
   \item \textbf{Overhead:} Equivocation transmits every message, yielding $L(7,2) = 156$ attempted and delivered messages.
 \end{itemize}
@@ -526,7 +553,7 @@ In P6 the commander sends \retreat{}, and traitor $L_2$ omits its relay. The def
 \paragraph{P5: Sub-threshold failure ($n=3, m=1$), IC2 violated.}
 \begin{itemize}
   \item \textbf{Setup:} Below threshold ($n = 3 < 3(1)+1$). Traitor $L_2$ corrupts its relay; loyal $C$ sends \attack{}.
-  \item \textbf{Evaluation:} $L_1$ receives $[0]{=}\text{A}$ and $[0,2]{=}\text{R}$, resulting in a tie $\{\text{A}, \text{R}\}$ resolved to default \retreat{}.
+  \item \textbf{Evaluation:} $L_1$ receives $[0]{=}\text{A}$ and $[0,2]{=}\text{R}$, resulting in a tie $\{\text{A}, \text{R}\}$. The tie rule gives \retreat{}.
 \begin{center}
 \begin{tabular}{lcccc}
   \toprule
@@ -536,16 +563,6 @@ In P6 the commander sends \retreat{}, and traitor $L_2$ omits its relay. The def
   \bottomrule
 \end{tabular}
 \end{center}
-  Lieutenant $1$'s view is shown below.
-\begin{center}
-\begin{tikzpicture}
-  \node[proc] (c) {C};
-  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:tie, so default \retreat{}}] (l1) {L1};
-  \node[proc, right=4cm of l1, label={[font=\small]below:Byzantine}] (l2) {L2};
-  \draw[msg] (c) -- node[left] {\attack{}} (l1);
-  \draw[msg] (l2) -- node[above] {\retreat{}} (l1);
-\end{tikzpicture}
-\end{center}
   \item \textbf{Compliance:} IC2 fails because $C$ sent \attack{} but $L_1$ decided \retreat{}. IC1 holds trivially (only one loyal lieutenant).
   \item \textbf{Overhead:} Sends $L(3,1) = 4$ messages.
 \end{itemize}
@@ -554,18 +571,594 @@ In P6 the commander sends \retreat{}, and traitor $L_2$ omits its relay. The def
 \begin{itemize}
   \item \textbf{Setup:} Same sub-threshold topology ($n=3, m=1$) as P5. Traitor $L_2$ omits its relay to $L_1$; loyal $C$ sends \retreat{}.
   \item \textbf{Evaluation:} $L_1$ receives $[0]{=}\text{R}$, and the relay $[0,2]$ is omitted. $L_1$ substitutes the default \retreat{}, so both inputs are \retreat{} and $L_1$ decides \retreat{}.
-  Lieutenant $1$'s view is shown below.
 \begin{center}
-\begin{tikzpicture}
-  \node[proc] (c) {C};
-  \node[proc, below=1.6cm of c, label={[font=\small, align=center]below:majority of \retreat{}, \retreat{}\\(default)}] (l1) {L1};
-  \node[proc, right=4cm of l1, label={[font=\small]below:Byzantine}] (l2) {L2};
-  \draw[msg] (c) -- node[right] {\retreat{}} (l1);
-  \draw[msg, dashed] (l2) -- node[above] {(none)} (l1);
-\end{tikzpicture}
+\begin{tabular}{lcccc}
+  \toprule
+  Lieutenant & $[0]$ & Relayed values & Majority input & Decision \\
+  \midrule
+  1 & R & $[0,2]{=}$omitted $\to$ R & R, R & \retreat{} \\
+  \bottomrule
+\end{tabular}
 \end{center}
   \item \textbf{Compliance:} $C$ sent \retreat{} and $L_1$ decided \retreat{}, so IC2 holds.
   \item \textbf{Overhead:} Attempts $L(3,1) = 4$ messages. Omission drops one, leaving $3$ delivered.
+\end{itemize}
+
+\section{Simulator}
+\label{sec:simulator}
+
+The simulator is written in standard C++17 and uses no third-party libraries.
+The code splits into three parts that the programs share.
+\begin{itemize}
+  \item \texttt{src/simulator.h} and \texttt{src/simulator.cpp} run $\OM{m}$, count messages and check IC1 and IC2.
+  \item \texttt{src/cli.h} and \texttt{src/cli.cpp} parse and validate the command-line arguments.
+    Each argument has the form \texttt{key=value}, for example \texttt{n=4} or \texttt{traitors=3:omit}.
+  \item \texttt{src/trace.h} and \texttt{src/trace.cpp} write the JSON Lines trace and the printed summary.
+\end{itemize}
+The program \texttt{build/om} runs one scenario from the command line.
+The driver \texttt{build/experiments} and the test suite \texttt{build/tests} call the same library.
+
+\subsection{Representation}
+
+\begin{itemize}
+  \item \textbf{Path.} Defines the relay chain of a message by a \texttt{std::vector<int>} of process identifiers.
+    The first entry is the commander and the last entry is the immediate sender.
+    The receiver is not on the path, it is appended to the path only when it relays the value in its own sub-instance.
+    This is the path notation of Section~\ref{sec:om}.
+  \item \textbf{Scenario.} Defines the settings of one run by $n$, $m$, the commander, the order, the default and tie values, the traitor map from identifier to behavior and the trace file name.
+  \item \textbf{SendRecord.} Defines one attempted logical send by its sequence number, round, remaining depth, path, sender, receiver, action, delivered value and omission flag.
+  \item \textbf{Vote and Decision.} Defines a vote by a value and the process it is about.
+    Defines a decision by one loyal lieutenant's final value and the votes behind it.
+  \item \textbf{RunResult.} Defines the outcome of one run by every send record, every loyal decision, the attempted and delivered counts, $L(n,m)$ and the IC1 and IC2 results.
+\end{itemize}
+
+\paragraph{Central execution.}
+The simulator executes the whole run in a single program through one recursive function.
+The project specification permits central execution provided that the logical communication follows synchronous recursive rounds.
+We chose this design for two reasons.
+\begin{itemize}
+  \item The function mirrors the definition of $\OM{m}$. Each call implements one $\OM{k}$ instance and calls itself once for each $\OM{k-1}$ sub-instance.
+  \item Every send is appended to one shared log in a fixed order. Identical inputs therefore produce identical traces without a scheduler.
+\end{itemize}
+
+\subsection{Recursion}
+
+Algorithm~\ref{alg:om} gives the two functions in \texttt{src/simulator.cpp}.
+\textsc{OralMessages} runs one $\mathrm{OM}$ instance led by the last process on the path and returns the vote list of every receiver.
+\textsc{Send} applies any fault and returns the value the receiver gets.
+The list $\mathit{votes}[i]$ holds the votes of receiver $i$.
+Its first entry $\mathit{votes}[i][0]$ is the value $i$ got directly from the leader, and receiver $j$ relays that value in its sub-instance.
+
+\begin{algorithm}[H]
+\caption{Simulation of $\mathrm{OM}(m)$}
+\label{alg:om}
+\begin{algorithmic}[1]
+\Function{OralMessages}{$p$, $v$}
+  \State $R \gets$ processes not on $p$, in ascending identifier order
+  \For{each $i \in R$}
+    \State $\mathit{votes}[i] \gets [\,\Call{Send}{p, i, v}\,]$ \Comment{direct value}
+  \EndFor
+  \If{$|p| = m+1$} \Comment{base case $\mathrm{OM}(0)$}
+    \State \Return $\mathit{votes}$
+  \EndIf
+  \For{each $j \in R$}
+    \State $\mathit{sub} \gets \Call{OralMessages}{p \cdot j,\ \mathit{votes}[j][0]}$ \Comment{$j$ relays}
+    \For{each $i \in R \setminus \{j\}$}
+      \State append $\Call{Majority}{\mathit{sub}[i]}$ to $\mathit{votes}[i]$
+    \EndFor
+  \EndFor
+  \State \Return $\mathit{votes}$
+\EndFunction
+\Statex
+\Function{Run}{}
+  \State $\mathit{votes} \gets \Call{OralMessages}{[c],\ \mathit{order}}$
+  \For{each loyal lieutenant $i$}
+    \State $\mathit{decision}[i] \gets \Call{Majority}{\mathit{votes}[i]}$
+  \EndFor
+\EndFunction
+\end{algorithmic}
+\end{algorithm}
+
+The vote list of lieutenant $i$ at path $p$ holds the same values as the list inside $\mathrm{val}_i(p)$ in Section~\ref{sec:om}.
+
+\subsection{Fault injection}
+
+\texttt{Simulation::Send} is the only function that changes a value.
+When the sender is a traitor, its configured behavior replaces the honest value.
+\begin{itemize}
+  \item \textbf{corrupt} sends the opposite of the value the traitor would relay.
+  \item \textbf{equivocate} sends \attack{} to even receiver identifiers and \retreat{} to odd ones.
+  \item \textbf{omit} sends nothing. The record is marked omitted and the receiver gets the default value.
+\end{itemize}
+A traitor keeps the value it received and relays from it.
+The recursion below a traitor therefore runs like any other instance.
+Every attempted send enters the log, and omitted sends are logged too.
+
+\subsection{Input validation}
+
+The program rejects a bad command line with exit status~2 and a one-line message.
+Each rule below has its own unit test.
+\begin{itemize}
+  \item $n < 2$, $m < 0$, $m \ge n$ and $m > n-2$. The last rule ensures every path can use distinct members.
+  \item A commander or traitor identifier outside $0, \dots, n-1$, and a traitor listed twice.
+  \item An order, default or tie value other than \texttt{attack} or \texttt{retreat}, and an unknown behavior.
+  \item More than $m$ traitors without \texttt{allow-extra-faults=yes}.
+  \item A non-integer number, an unknown key, a word without \texttt{=}, a repeated key and a missing $n$, $m$ or order.
+  \item A run whose $L(n,m)$ exceeds 10{,}000{,}000 sends.
+\end{itemize}
+
+\subsection{Trace format}
+
+Each run writes one JSON object per line.
+Table~\ref{tab:trace} lists the four record types.
+The run line holds every rule a loyal process uses, so a reader can audit a run without the source code.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{} l l >{\raggedright\arraybackslash}p{8.4cm} @{}}
+\toprule
+Type & Written & Fields \\
+\midrule
+\texttt{run} & first line & \texttt{n}, \texttt{m}, \texttt{commander}, \texttt{order}, \texttt{traitors}, \texttt{default}, \texttt{tie}, \texttt{majority}, \texttt{ordering}, \texttt{corrupt\_rule}, \texttt{equivocate\_rule}, \texttt{allow\_extra\_faults}, \texttt{theorem\_applies}, \texttt{randomness} \\ \addlinespace
+\texttt{send} & one per attempted send & \texttt{seq}, \texttt{round}, \texttt{depth}, \texttt{path}, \texttt{sender}, \texttt{receiver}, \texttt{action}, \texttt{delivered} (\texttt{null} when omitted), \texttt{omitted}, \texttt{substituted\_default} \\ \addlinespace
+\texttt{decision} & one per loyal lieutenant & \texttt{lieutenant}, \texttt{decision}, \texttt{inputs} as a list of \texttt{from} and \texttt{value} pairs \\ \addlinespace
+\texttt{totals} & last line & \texttt{attempted}, \texttt{delivered}, \texttt{omitted}, \texttt{expected\_L}, \texttt{matches\_recurrence}, \texttt{ic1}, \texttt{ic2} \\
+\bottomrule
+\end{tabular}
+\caption{Record types of the JSON Lines trace.}
+\label{tab:trace}
+\end{table}
+
+\subsection{Local-knowledge boundary}
+\label{sec:boundary}
+
+The \texttt{Simulation} object controls the scenario by holding the scenario settings, the traitor map and the full send log.
+The local state of loyal lieutenant $i$ is its vote list \texttt{votes[i]} and the value it relays.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{} p{6.6cm} p{6.6cm} @{}}
+\toprule
+Scenario controller & Loyal lieutenant $i$ \\
+\midrule
+Reads the traitor map in \texttt{Send} to act for a traitor. & Knows its own identifier and the public $n$, $m$ and commander. \\
+Reads the traitor map in \texttt{Run} to choose which decisions to report. & Uses the shared default, tie and ordering rules. \\
+Keeps the full send log for the trace. & Receives only the values that \texttt{Send} returns to it. \\
+Knows the intended value behind a corrupted or omitted message. & Sees the default in place of an omitted message. \\
+\bottomrule
+\end{tabular}
+\caption{What the controller knows and what a loyal lieutenant uses.}
+\label{tab:boundary}
+\end{table}
+
+The code keeps this boundary in four places.
+\begin{itemize}
+  \item Every vote of lieutenant $i$ is a return value of \texttt{Send} with receiver $i$, or a majority over such values.
+  \item \texttt{Send} returns the default for an omitted message. It does not return the intended value.
+  \item A loyal relayer forwards the value it received itself.
+  \item A decision is the majority of \texttt{votes[i]} under the tie rule. It does not read another lieutenant's votes, the traitor map or the send log.
+\end{itemize}
+Fault labels appear in the trace as the \texttt{action} field after the run ends.
+
+Two unit tests give evidence that the boundary holds.
+\begin{itemize}
+  \item \texttt{DecisionsFromOwnMessages} keeps only the send records whose receiver is $i$.
+    From those records alone it rebuilds $\mathrm{val}_i([\text{commander}])$ with the rule of Section~\ref{sec:om}.
+    The rebuilt value equals the simulator's decision for every loyal lieutenant in C2 ($n=4$, $m=2$), in P4 ($n=7$, $m=2$) and in an $n=6$, $m=3$ run with one omitting and one corrupting traitor.
+    A decision that used any other information could not be rebuilt this way in every case.
+  \item \texttt{InputsAreOwnMessages} checks at $m = 1$ that each vote equals the message addressed to that lieutenant, or the default for an omitted one.
+\end{itemize}
+A reader can repeat the same rebuild by hand from any trace file.
+
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Setup}
+
+The driver \texttt{build/experiments} calls the simulator library directly.
+Running \texttt{make experiments} repeats every scenario below.
+It also regenerates every table in this section.
+\begin{itemize}
+  \item The six predictions P1--P6 run as Table~\ref{tab:predictions} states them, and each one writes its trace to \texttt{results/traces}.
+  \item The matrix covers six $(n, m)$ pairs. The pairs $(4,1)$ and $(7,2)$ sit on the boundary $n = 3m+1$, and the pairs $(3,1)$, $(4,2)$, $(5,2)$ and $(6,2)$ fall below it.
+  \item For each pair the matrix tries every traitor set of size $f = 0$ to $m$, with the commander included as a possible traitor.
+  \item Each traitor takes every behavior in turn. Two traitors in the same run may therefore mix corruption, equivocation and omission.
+  \item The commander orders \attack{} in one run and \retreat{} in the next.
+  \item Process $0$ commands every run. Default and tie values stay at \retreat{}.
+  \item The cost runs are fault free. They cover $n \in \{4, 7, 10, 13\}$ with every $m$ from $0$ to $\min(4, n-2)$.
+\end{itemize}
+The matrix holds 1{,}122 runs, and 448 of them satisfy Theorem~1.
+Each matrix run adds one row to \texttt{results/runs.csv}.
+The whole driver finishes in under a second.
+
+\subsection{Automatic checks}
+
+The driver checks every matrix run against four rules.
+\begin{itemize}
+  \item The attempted count equals $L(n,m)$ from Section~\ref{sec:recurrence}.
+  \item Messages go missing if and only if an omitting traitor is present.
+  \item IC2 is marked not applicable if and only if the commander is a traitor.
+  \item A run with $n \ge 3m+1$ and $f \le m$ passes IC1 and does not fail IC2.
+\end{itemize}
+Runs below the threshold carry no assertion on IC1 or IC2, and the driver only records their outcomes.
+Any broken rule makes the driver exit with a nonzero status.
+\texttt{make test} runs the driver, so a broken rule also fails the test suite.
+All 1{,}122 runs passed every check.
+
+\subsection{RQ1: Does the simulator reproduce the Phase 1 predictions?}
+
+\paragraph{Prediction.}
+Table~\ref{tab:predictions} gives the decisions and the attempted and delivered counts of P1--P6.
+P1--P4 follow from Theorem~1, and P5 and P6 are hypotheses about single placements.
+
+\paragraph{Method.}
+The driver runs each scenario as Table~\ref{tab:predictions} states it.
+It compares every decision and both counts with the prediction.
+
+\paragraph{Result.}
+Table~\ref{tab:observed} places each prediction next to the simulator's output.
+A decision entry such as 1:A reads as lieutenant $1$ decides \attack{}.
+Sends read as attempted over delivered.
+
+\begin{table}[h]
+\centering
+\small
+\input{tables/predictions}
+\caption{Predicted and observed outcomes for P1--P6.}
+\label{tab:observed}
+\end{table}
+
+All six predictions match the simulator in decisions and in both message counts.
+P5 is the only run with a failed condition.
+Its IC2 failure is the one Table~\ref{tab:predictions} predicts for a corrupting relay at $n = 3$.
+P6 runs below the threshold as well and still satisfies IC1 and IC2.
+
+\paragraph{Interpretation.}
+The matches on P1--P4 agree with the theorem and do not add to its proof.
+P5 and P6 confirm two hypotheses about particular placements.
+Neither one states a general rule for runs below the threshold.
+
+\subsection{RQ2: Do all qualifying runs satisfy IC1 and IC2?}
+
+\paragraph{Prediction.}
+Theorem~1 says every run with $n \ge 3m+1$ and $f \le m$ satisfies IC1 and IC2.
+A qualifying failure would point to a simulator defect.
+
+\paragraph{Method.}
+The matrix enumerates every traitor set of size $0$ to $m$ at $(4,1)$ and $(7,2)$.
+Each traitor takes every behavior, and each set runs under both orders.
+The fourth automatic check asserts IC1 and IC2 on every qualifying run.
+
+\paragraph{Result.}
+Table~\ref{tab:matrix} groups the matrix runs by $(n, m)$, by the traitor count $f$ and by the commander's loyalty.
+The last column counts runs whose attempted sends equal $L(n,m)$.
+
+\begin{table}[h]
+\centering
+\small
+\input{tables/matrix}
+\caption{Outcomes of the 1{,}122 matrix runs. The first two blocks satisfy $n \ge 3m+1$; the other four fall below it.}
+\label{tab:matrix}
+\end{table}
+
+All 448 qualifying runs at $(4,1)$ and $(7,2)$ pass IC1 and IC2.
+They include 108 runs at $n = 7$ where the commander and one lieutenant are both traitors.
+
+\paragraph{Interpretation.}
+The enumeration is exhaustive over the three behaviors at both boundary sizes.
+A defect in the recursion, the default or the tie rule would have broken at least one of these runs.
+The result supports the implementation and says nothing about adversaries outside the three behaviors.
+
+\subsection{RQ3: How do runs below the threshold behave?}
+
+\paragraph{Prediction.}
+Below the threshold the algorithm has no general guarantee.
+We expected a mix of failures and successes.
+P5 suggested that ties resolved to \retreat{} would hurt runs with the order \attack{}.
+
+\paragraph{Method.}
+The same enumeration runs at $(3,1)$, $(4,2)$, $(5,2)$ and $(6,2)$.
+The driver asserts no IC condition on these runs and only records their outcomes.
+
+\paragraph{Result.}
+The last four blocks of Table~\ref{tab:matrix} hold these runs.
+\begin{itemize}
+  \item At $(3,1)$ a traitor lieutenant breaks IC2 in 5 of 12 runs with a loyal commander, and all five have the order \attack{}. A relay that arrives as \retreat{} or goes missing leaves the loyal lieutenant with a tie, and the tie rule picks \retreat{}. Under a \retreat{} order the tie rule agrees with the commander, so all six of those runs pass.
+  \item A traitor commander at $(3,1)$ does not break IC1 in any run. Corruption and omission hand both lieutenants the same value. Equivocation leaves each lieutenant with a tie, and the tie rule sends both to \retreat{}.
+  \item With one traitor, $(5,2)$ and $(6,2)$ pass every run, while $(4,2)$ fails IC1 in 2 runs and IC2 in 9. Each $\OM{1}$ sub-instance inside $\OM{2}$ at $n = 4$ involves only three processes. This recreates the $(3,1)$ setting one level down.
+  \item With two traitors, IC1 fails in 16 of 180 runs at $(5,2)$ and in 45 of 270 runs at $(6,2)$. Every one of these IC1 failures has a loyal commander.
+\end{itemize}
+
+\paragraph{Interpretation.}
+Many runs below the threshold still satisfy both conditions.
+The theorem's bound marks where a failure becomes possible, and the deterministic behaviors reach it only in some placements.
+The P5 hypothesis holds at $(3,1)$ and at $(4,2)$ with one traitor, where every IC2 failure has the order \attack{}.
+
+\subsection{RQ4: How does the message cost grow?}
+
+\paragraph{Prediction.}
+Every run attempts $L(n,m)$ sends whatever the faults.
+For fixed $m$ the count grows as $\Theta(n^{m+1})$.
+Omission lowers only the delivered count.
+
+\paragraph{Method.}
+The first automatic check compares the attempted count of every matrix run with $L(n,m)$.
+Separate fault-free runs cover $n \in \{4, 7, 10, 13\}$ with every $m$ from $0$ to $\min(4, n-2)$.
+
+\paragraph{Result.}
+Every one of the 1{,}122 matrix runs attempts $L(n,m)$ sends.
+Omission lowers only the delivered count.
+Table~\ref{tab:cost} lists the attempted sends of the fault-free cost runs.
+Bold cells sit on the boundary $n = 3m+1$.
+Every cell equals the closed form of $L(n,m)$ from Section~\ref{sec:recurrence}, which extends Table~\ref{tab:counts} to all 18 pairs.
+
+\begin{table}[h]
+\centering
+\input{tables/cost}
+\caption{Attempted sends of fault-free runs. A dash marks $m > n-2$, where no path of $m+2$ distinct processes exists.}
+\label{tab:cost}
+\end{table}
+
+\begin{itemize}
+  \item For fixed $m$ the count grows polynomially in $n$. At $m = 1$ it rises from 9 at $n = 4$ to 144 at $n = 13$.
+  \item For fixed $n$ each extra level of recursion multiplies the count by about $n-m-1$. The new term of the closed form is $n-m-1$ times the previous term. At $n = 13$ the step factors are 12, 10.2, 9.1 and 8.1.
+  \item Along the boundary the count goes 9, 156, 3{,}609 and 108{,}384 as $m$ rises from 1 to 4. Each extra tolerated traitor costs three more processes and one more round, and the count grows by a factor of 17 to 30 per step.
+\end{itemize}
+
+\paragraph{Interpretation.}
+Faults do not change how many messages $\OM{m}$ attempts.
+Cost depends only on $n$ and $m$.
+Tolerating one more traitor multiplies the cost by more than an order of magnitude along the boundary.
+This growth is why $\OM{m}$ is practical only for small $m$.
+
+\subsection{RQ5: Are runs reproducible?}
+
+\paragraph{Prediction.}
+The simulator uses no randomness and a fixed send order.
+Identical inputs should therefore give identical traces.
+
+\paragraph{Method.}
+The unit test \texttt{TestDeterminism} runs P4 twice and compares the two traces byte for byte.
+We also ran \texttt{make experiments} twice and compared the two copies of \texttt{results/} with \texttt{diff -r}.
+
+\paragraph{Result.}
+Both comparisons found no difference.
+
+\paragraph{Interpretation.}
+Every table, trace and count in this report can be regenerated with \texttt{make experiments}.
+No seed needs to be recorded.
+
+\section{Counterexamples}
+\label{sec:counterexamples}
+
+Theorem~1 promises IC1 and IC2 only when $n \ge 3m+1$ and $f \le m$.
+A counterexample must therefore break one of these two conditions.
+We call a counterexample minimal when no failing run exists with a smaller $n$, then a smaller $m$, then a smaller $f$.
+Table~\ref{tab:counterexamples} lists the three runs of this section next to their expected outcomes.
+The driver checks all three on every \texttt{make test}, and their traces sit in \texttt{results/traces}.
+
+\begin{table}[h]
+\centering
+\small
+\input{tables/counterexamples}
+\caption{Expected and observed outcomes of the counterexample runs. C1 and C2 break IC1, and C3 succeeds below the threshold.}
+\label{tab:counterexamples}
+\end{table}
+
+\subsection{Minimal IC2 failure}
+
+P5 is the minimal IC2 failure.
+\begin{itemize}
+  \item With $m = 0$ a loyal lieutenant decides on the value it receives from the commander. A loyal commander then satisfies IC2.
+  \item An IC2 failure therefore needs $m \ge 1$, and $m \le n-2$ forces $n \ge 3$.
+  \item At $n = 3$ and $m = 1$ one traitor lieutenant is enough, as P5 shows with $L(3,1) = 4$ messages.
+\end{itemize}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{} r l l l l @{}}
+\toprule
+Seq & Path & Send & Action & Delivered \\
+\midrule
+1 & $[0]$   & $0 \to 1$ & honest  & A \\
+2 & $[0]$   & $0 \to 2$ & honest  & A \\
+3 & $[0,1]$ & $1 \to 2$ & honest  & A \\
+4 & $[0,2]$ & $2 \to 1$ & corrupt & R \\
+\bottomrule
+\end{tabular}
+\caption{Messages of P5 ($n = 3$, $m = 1$, $B = \{2\}$ corrupting, order \attack{}).}
+\label{tab:p5-messages}
+\end{table}
+
+Lieutenant $1$ is the only loyal lieutenant.
+Its votes are $[0] = \text{A}$ from message 1 and $[0,2] = \text{R}$ from message 4.
+The two votes tie, and the tie rule gives \retreat{}.
+The loyal commander ordered \attack{}, so IC2 fails.
+IC1 holds because a single loyal lieutenant agrees with itself.
+Appendix~\ref{app:traces} draws the same run step by step.
+
+\subsection{Minimal IC1 failure}
+
+IC1 needs two loyal lieutenants and at least one traitor, so every IC1 failure has $n \ge 3$.
+
+\paragraph{C1, the smallest failure overall.}
+At $n = 3$ two loyal lieutenants leave only the commander as a traitor.
+With $m = 0$ the commander equivocates and the run ends after two messages.
+\begin{center}
+\small
+\begin{tabular}{@{} r l l l l @{}}
+\toprule
+Seq & Path & Send & Action & Delivered \\
+\midrule
+1 & $[0]$ & $0 \to 1$ & equivocate & R \\
+2 & $[0]$ & $0 \to 2$ & equivocate & A \\
+\bottomrule
+\end{tabular}
+\end{center}
+Each lieutenant holds one vote and decides it, so $L_1$ decides \retreat{} and $L_2$ decides \attack{}.
+This run has $f = 1 > m = 0$ and needs \texttt{allow-extra-faults=yes}.
+It shows that $\OM{0}$ has no relay round to expose a lying commander.
+
+\paragraph{No IC1 failure at $n = 3$ with $f \le m$.}
+The only choice left at $n = 3$ is $m = 1$ with a traitor commander.
+Say the commander delivers $x_1$ to $L_1$ and $x_2$ to $L_2$, where an omitted message counts as the default.
+Each loyal lieutenant relays what it received, so $L_1$ votes on $\{x_1, x_2\}$ and $L_2$ votes on $\{x_2, x_1\}$.
+Both lieutenants see the same two values and reach the same majority.
+This holds for every commander strategy, beyond the three behaviors of the simulator.
+The six matrix runs at $(3,1)$ with a traitor commander confirm it.
+
+\paragraph{C2, the smallest failure with $f \le m$.}
+At $n = 4$ the pair $m = 1$ satisfies $n \ge 3m+1$, and every such run is safe.
+The next choice is $m = 2$ with $f = 1$, which breaks only $n \ge 3m+1$.
+C2 uses this setting with traitor $L_1$ equivocating and a loyal commander ordering \attack{}.
+Table~\ref{tab:c2-messages} lists all $L(4,2) = 15$ messages in send order.
+The last column gives the same messages for C3, which Section~\ref{sec:success} discusses.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{} r l l l l l @{}}
+\toprule
+Seq & Path & Send & Action & C2 (\attack{}) & C3 (\retreat{}) \\
+\midrule
+1  & $[0]$     & $0 \to 1$ & honest     & A & R \\
+2  & $[0]$     & $0 \to 2$ & honest     & A & R \\
+3  & $[0]$     & $0 \to 3$ & honest     & A & R \\
+4  & $[0,1]$   & $1 \to 2$ & equivocate & A & A \\
+5  & $[0,1]$   & $1 \to 3$ & equivocate & R & R \\
+6  & $[0,1,2]$ & $2 \to 3$ & honest     & A & A \\
+7  & $[0,1,3]$ & $3 \to 2$ & honest     & R & R \\
+8  & $[0,2]$   & $2 \to 1$ & honest     & A & R \\
+9  & $[0,2]$   & $2 \to 3$ & honest     & A & R \\
+10 & $[0,2,1]$ & $1 \to 3$ & equivocate & R & R \\
+11 & $[0,2,3]$ & $3 \to 1$ & honest     & A & R \\
+12 & $[0,3]$   & $3 \to 1$ & honest     & A & R \\
+13 & $[0,3]$   & $3 \to 2$ & honest     & A & R \\
+14 & $[0,3,1]$ & $1 \to 2$ & equivocate & A & A \\
+15 & $[0,3,2]$ & $2 \to 1$ & honest     & A & R \\
+\bottomrule
+\end{tabular}
+\caption{Messages of C2 and C3 ($n = 4$, $m = 2$, $B = \{1\}$ equivocating). The runs differ only in the commander's order.}
+\label{tab:c2-messages}
+\end{table}
+
+Each loyal lieutenant first settles one vote per relaying lieutenant with an inner $\OM{1}$ majority, then takes the majority of its three votes.
+
+\begin{center}
+\small
+\begin{tabular}{@{} l l l l @{}}
+\toprule
+Lieutenant & Vote & Inputs (message) & Result \\
+\midrule
+$L_2$ & $[0]$   & A (2)                & A \\
+      & $[0,1]$ & A (4), R (7)         & tie, R \\
+      & $[0,3]$ & A (13), A (14)       & A \\
+      & final   & A, R, A              & \attack{} \\
+\midrule
+$L_3$ & $[0]$   & A (3)                & A \\
+      & $[0,1]$ & R (5), A (6)         & tie, R \\
+      & $[0,2]$ & A (9), R (10)        & tie, R \\
+      & final   & A, R, R              & \retreat{} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$L_2$ decides \attack{} and $L_3$ decides \retreat{}, so IC1 fails.
+IC2 fails as well, since $L_3$ disagrees with a loyal commander.
+\begin{itemize}
+  \item Every inner $\OM{1}$ runs on three processes, one of them the traitor. This recreates the $(3,1)$ setting one level down.
+  \item Equivocation tells odd $L_3$ \retreat{} on every path and even $L_2$ \attack{}.
+  \item $L_3$'s vote for loyal $L_2$ becomes a tie at message 10 and falls to \retreat{}. $L_2$'s vote for loyal $L_3$ stays \attack{} at message 14.
+  \item The two loyal lieutenants end with different views of each other, and their final majorities split.
+\end{itemize}
+Placement matters.
+In the matrix block $(4,2)$ with $f = 1$, only an equivocating $L_1$ or $L_3$ under \attack{} breaks IC1.
+An equivocating $L_2$ sends \retreat{} to both odd lieutenants, so they stay in agreement.
+
+\subsection{Legality of the executions}
+
+Each run in this section is a legal execution of the oral-messages model from Section~1.1.
+\begin{itemize}
+  \item Every loyal process follows the $\OM{m}$ rules. Its relays and votes come from the same code that passes all 448 qualifying runs.
+  \item Every Byzantine process uses one configured behavior. Corruption, equivocation and omission are all allowed by M6.
+  \item No message carries a signature, and every receiver knows only the immediate sender. M2 and M4 therefore hold.
+  \item M3 lets a receiver replace an omitted message with the shared default \retreat{}.
+\end{itemize}
+The runs differ in which part of Theorem~1 they break.
+\begin{itemize}
+  \item \textbf{P5} has $f = 1 \le m = 1$ and breaks only $n \ge 3m+1$ with $n = 3$.
+  \item \textbf{C1} has $n = 3 \ge 3m+1 = 1$ and breaks only $f \le m$ with $f = 1 > m = 0$.
+    It is an exploratory run and needs \texttt{allow-extra-faults=yes}.
+  \item \textbf{C2} and \textbf{C3} have $f = 1 \le m = 2$ and break only $n \ge 3m+1$ with $n = 4 < 7$.
+\end{itemize}
+
+\subsection{Below-threshold success}
+\label{sec:success}
+
+C3 repeats C2 with the order \retreat{}.
+It runs below the threshold with the same traitor and behavior, and both conditions hold.
+
+\begin{center}
+\small
+\begin{tabular}{@{} l l l l @{}}
+\toprule
+Lieutenant & Vote & Inputs (message) & Result \\
+\midrule
+$L_2$ & $[0]$   & R (2)                & R \\
+      & $[0,1]$ & A (4), R (7)         & tie, R \\
+      & $[0,3]$ & R (13), A (14)       & tie, R \\
+      & final   & R, R, R              & \retreat{} \\
+\midrule
+$L_3$ & $[0]$   & R (3)                & R \\
+      & $[0,1]$ & R (5), A (6)         & tie, R \\
+      & $[0,2]$ & R (9), R (10)        & R \\
+      & final   & R, R, R              & \retreat{} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Both loyal lieutenants decide \retreat{}, which is the commander's order.
+The same ties appear as in C2.
+Every tie resolves to \retreat{}, and \retreat{} is now the order, so the ties cause no harm.
+The matrix shows the same pattern across $(4,2)$ with $f = 1$.
+All nine runs with a loyal commander and order \retreat{} pass, and all nine with order \attack{} fail IC2.
+Inside this block, success depends on the order matching the tie value.
+The pattern does not hold across the whole region below the threshold.
+At $(5,2)$ and $(6,2)$ with $f = 1$, all 27 runs with a loyal commander and order \attack{} pass IC1 and IC2.
+
+\subsection{What these executions show and do not show}
+
+They show the following.
+\begin{itemize}
+  \item Neither condition of Theorem~1 can be dropped. C1 fails with $f > m$, and C2 fails with $f \le m$ once $n < 3m+1$.
+  \item Both IC1 and IC2 can break at the smallest sizes the model allows. P5 breaks IC2 with four messages and C1 breaks IC1 with two.
+  \item The failures come from legal executions. They belong to $\OM{m}$ at these sizes and do not come from a simulator defect.
+  \item No traitor commander breaks IC1 at $n = 3$ with $m = 1$. The argument in Section~\ref{sec:counterexamples} covers every commander strategy.
+\end{itemize}
+They do not show the following.
+\begin{itemize}
+  \item They do not show that every run below the threshold fails. C3 and most matrix runs below the threshold succeed.
+  \item They do not prove the general impossibility result for $n \le 3m$. Lamport, Shostak and Pease prove that result for every algorithm~\cite{lamport1982}, and this report does not re-derive it.
+  \item They cover only three deterministic behaviors. A stronger adversary could break runs that pass here, so the matrix counts are lower bounds on what can fail.
+  \item They depend on the default and tie value \retreat{}.
+    At $(4,2)$ with one traitor and a loyal commander, the tie value \attack{} lets all nine \attack{} runs pass.
+    It breaks IC2 in 5 of the 9 \retreat{} runs instead.
+\end{itemize}
+
+\section{Limitations}
+\label{sec:limitations}
+
+\begin{itemize}
+  \item \textbf{Adversary.} Each traitor uses one of three fixed behaviors for every message it sends.
+    The simulator cannot mix behaviors inside one traitor or choose values that depend on the path, and equivocation splits receivers by identifier parity only.
+    A stronger adversary could break runs that pass in the matrix.
+  \item \textbf{Boundary depths.} The matrix checks the theorem exhaustively only at $m = 1$ and $m = 2$.
+    Larger boundary cases appear only in the fault-free cost runs.
+  \item \textbf{Shared rules.} Every experiment uses the default and tie value \retreat{}.
+    Section~\ref{sec:counterexamples} shows that this choice decides which runs below the threshold fail.
 \end{itemize}
 
 \begin{thebibliography}{9}
@@ -588,9 +1181,9 @@ M.~Pease, R.~Shostak, and L.~Lamport.
 Each trace lists the rounds in order.
 Round 1 is the commander's send.
 Each later round shows the relays, one lieutenant at a time.
-The last step shows how lieutenant $1$ takes its majority.
+The last steps show how each loyal lieutenant takes its majority.
 The figures show every message for $n=3$ and $n=4$.
-For $n=7$ the trace is too large to draw, so the figures stop after round 1 and show lieutenant $1$'s view.
+For $n=7$ the trace is too large to draw, so the figures stop after round 1.
 
 \subsection{P1: fault-free baseline ($n=4$, $m=1$)}
 
@@ -658,6 +1251,36 @@ Every process is loyal, so every message carries \attack{}.
   \draw[msg] (c) -- node[midway, right] {\attack{}} (l1);
   \draw[msg] (l2) -- node[midway, above] {\attack{}} (l1);
   \draw[msg] (l3) -- node[midway, above] {\attack{}} (l1);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Decision of L2.} L2 holds three \attack{} values and decides \attack{}.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.4) {C};
+  \node[proc] (l2) at (0,0) {L2};
+  \node[proc] (l1) at (-3.5,0) {L1};
+  \node[proc] (l3) at (3.5,0) {L3};
+  \node[font=\small, align=center] at (0,-1.5) {majority of \attack{}, \attack{}, \attack{}};
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l2);
+  \draw[msg] (l1) -- node[midway, above] {\attack{}} (l2);
+  \draw[msg] (l3) -- node[midway, above] {\attack{}} (l2);
+\end{tikzpicture}
+\end{center}
+
+\paragraph{Decision of L3.} L3 holds three \attack{} values and decides \attack{}.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.4) {C};
+  \node[proc] (l3) at (0,0) {L3};
+  \node[proc] (l1) at (-3.5,0) {L1};
+  \node[proc] (l2) at (3.5,0) {L2};
+  \node[font=\small, align=center] at (0,-1.5) {majority of \attack{}, \attack{}, \attack{}};
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l3);
+  \draw[msg] (l1) -- node[midway, above] {\attack{}} (l3);
+  \draw[msg] (l2) -- node[midway, above] {\attack{}} (l3);
 \end{tikzpicture}
 \end{center}
 
@@ -730,6 +1353,23 @@ Traitor L3 corrupts every message it sends.
 \end{tikzpicture}
 \end{center}
 
+\paragraph{Decision of L2.} L2 holds \attack{}, \attack{}, \retreat{} and decides \attack{}.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.4) {C};
+  \node[proc] (l2) at (0,0) {L2};
+  \node[proc] (l1) at (-3.5,0) {L1};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3.5,0) {L3};
+  \node[font=\small, align=center] at (0,-1.5) {majority of \attack{}, \attack{}, \retreat{}};
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l2);
+  \draw[msg] (l1) -- node[midway, above] {\attack{}} (l2);
+  \draw[msg] (l3) -- node[midway, above] {\retreat{}} (l2);
+\end{tikzpicture}
+\end{center}
+
+L3 is Byzantine, so no majority is computed for it.
+
 \subsection{P3: single omission ($n=4$, $m=1$)}
 
 Traitor L3 sends nothing in round 2.
@@ -799,6 +1439,23 @@ Traitor L3 sends nothing in round 2.
 \end{tikzpicture}
 \end{center}
 
+\paragraph{Decision of L2.} The missing message from L3 counts as \retreat{}, so L2 holds \attack{}, \attack{}, \retreat{} and decides \attack{}.
+
+\begin{center}
+\begin{tikzpicture}
+  \node[proc] (c) at (0,2.4) {C};
+  \node[proc] (l2) at (0,0) {L2};
+  \node[proc] (l1) at (-3.5,0) {L1};
+  \node[proc, label={[font=\small]below:Byzantine}] (l3) at (3.5,0) {L3};
+  \node[font=\small, align=center] at (0,-1.5) {majority of \attack{}, \attack{}, \retreat{} (default)};
+  \draw[msg] (c) -- node[midway, right] {\attack{}} (l2);
+  \draw[msg] (l1) -- node[midway, above] {\attack{}} (l2);
+  \draw[msg] (l3) -- node[midway, above] {\retreat{}} (l2);
+\end{tikzpicture}
+\end{center}
+
+L3 is Byzantine, so no majority is computed for it.
+
 \subsection{P4: equivocation at the $m=2$ boundary ($n=7$, $m=2$)}
 
 Traitors L5 and L6 equivocate. They send \attack{} to even identifiers and \retreat{} to odd identifiers.
@@ -823,7 +1480,7 @@ Traitors L5 and L6 equivocate. They send \attack{} to even identifiers and \retr
 \end{tikzpicture}
 \end{center}
 
-\paragraph{Later rounds.} Rounds 2 and 3 add 150 sends: 30 in round 2 and 120 in round 3. Drawing them all would not show anything new, so the lieutenant $1$ view in the P4 entry of Section~1.6 stands in for them.
+\paragraph{Later rounds.} Rounds 2 and 3 add 150 sends: 30 in round 2 and 120 in round 3. Drawing them all would not show anything new, so the vote table in the P4 entry of Section~1.6 stands in for them.
 
 \subsection{P5: sub-threshold failure ($n=3$, $m=1$)}
 
@@ -859,11 +1516,13 @@ Traitor L2 corrupts its relay. The commander sends \attack{}.
   \node[proc] (c) at (0,2.4) {C};
   \node[proc] (l1) at (0,0) {L1};
   \node[proc, label={[font=\small]below:Byzantine}] (l2) at (3.5,0) {L2};
-  \node[font=\small, align=center] at (0,-1.5) {tie, so default \retreat{}};
+  \node[font=\small, align=center] at (0,-1.5) {tie, so tie rule gives \retreat{}};
   \draw[msg] (c) -- node[midway, right] {\attack{}} (l1);
   \draw[msg] (l2) -- node[midway, above] {\retreat{}} (l1);
 \end{tikzpicture}
 \end{center}
+
+L1 is the only loyal lieutenant. L2 is Byzantine, so no majority is computed for it.
 
 \subsection{P6: sub-threshold omission ($n=3$, $m=1$)}
 
@@ -905,6 +1564,121 @@ Traitor L2 omits its relay. The commander sends \retreat{}.
 \end{tikzpicture}
 \end{center}
 
-\end{document}
+L1 is the only loyal lieutenant. L2 is Byzantine, so no majority is computed for it.
+
+\section{AI disclosure}
+\label{app:ai}
+
+\paragraph{Tools.}
+In accordance with Section~7 of the project specification, I used Claude Code (Anthropic's CLI assistant, running Claude Opus~5.5) directly inside my editor throughout development. 
+
+\paragraph{Uses.}
+Table~\ref{tab:ai} details each session where generative AI was involved. I reviewed the generated suggestions before adopting them, ran the test suite after each code modification, and remain responsible for and able to explain the submitted codebase.
+
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{} >{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{1.6cm} >{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{3.6cm} @{}}
+\caption{Summary of generative AI usage throughout the project.}\label{tab:ai} \\
+\toprule
+Date & Tool and version & Purpose & Output used & Changes and verification \\
+\midrule
+\endfirsthead
+\toprule
+Date & Tool and version & Purpose & Output used & Changes and verification \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+2026-11-07 &
+Claude Code, Claude Opus~5.5 &
+Clarify Phase~1 specification requirements and the oral-messages model; polish my draft of Section~1.1 and troubleshoot \LaTeX{} setup. &
+Phrasing in Section~1.1 and \LaTeX{} boilerplate (commit \texttt{3f9ab67}). &
+Cross-referenced explanations against the project specification and integrated or edited the wording suggestions. \\
+\addlinespace
+2026-11-09 &
+Claude Code, Claude Opus~5.5 &
+Clarify IC1, IC2, and the $n \ge 3m+1$ bound; polish my drafts of Sections~1.2--1.4 and draft TikZ snippets for the $n = 4$, $m = 1$ example. &
+Phrasing in Sections~1.2--1.4 and the example diagram (commit \texttt{91d570a}). &
+Verified explanations against the specification and by working through $n = 4$, $m = 1$ by hand. Compiled and visually inspected the diagram; edited the prose suggestions. \\
+\addlinespace
+2026-11-12 &
+Claude Code, Claude Opus~5.5 &
+Edit and tighten my draft of Section~1.5. &
+Phrasing in Section~1.5 (commit \texttt{5d808de}). &
+Reviewed sentence by sentence, keeping or rewriting suggestions as needed. \\
+\addlinespace
+2026-11-17 &
+Claude Code, Claude Opus~5.5 &
+Polish my drafts of the Section~1.6 predictions and draft TikZ snippets for the step-by-step execution traces. &
+Phrasing in Section~1.6 and trace diagrams in Appendix~\ref{app:traces} (commit \texttt{22a042c}). &
+Compiled and visually checked the TikZ figures; reviewed and adapted the suggested prose edits. \\
+\addlinespace
+2026-11-18 &
+Claude Code, Claude Opus~5.5 &
+Update the wording of P6 after switching its fault model from corruption to omission, and revise its trace diagram. &
+P6 text in Section~1.6 and updated diagram in Appendix~\ref{app:traces} (commit \texttt{5c26df4}). &
+Compiled and checked the updated diagram against the omission rules; edited the prose revisions. \\
+\addlinespace
+2026-11-23 &
+Claude Code, Claude Opus~5.5 &
+Map the $\OM{m}$ recursion onto paths and votes, refactor my initial recursion implementation, and draft unit tests for my chosen scenarios. &
+\texttt{OralMessages} and \texttt{Send} in \texttt{simulator.cpp} and \texttt{simulator.h} (commit \texttt{c578123}); tests in \texttt{test\_main.cpp} (commits \texttt{c578123}, \texttt{48983f0}, \texttt{ca2b60d}). &
+Wrote the initial \texttt{OralMessages} implementation myself and reviewed each refactoring suggestion before merging. Specified the test scenarios, audited the generated test code, and verified via \texttt{make test}. Confirmed P1--P6 outputs match my hand traces in Appendix~\ref{app:traces} and attempted sends match $L(n,m)$. \\
+\addlinespace
+2026-11-24 &
+Claude Code, Claude Opus~5.5 &
+Refactor my JSON Lines trace writer and draft unit tests for scenarios I specified. &
+\texttt{trace.cpp}, \texttt{trace.h}, and corresponding tests in \texttt{test\_main.cpp} (commit \texttt{34f6084}). &
+Built on my initial implementation; reviewed each suggested refactor before adopting and verified the result with \texttt{make test}. \\
+\addlinespace
+2026-11-25 &
+Claude Code, Claude Opus~5.5 &
+Refine my CLI argument parser and input validation; draft unit tests for chosen edge cases. &
+\texttt{cli.cpp}, \texttt{cli.h}, and corresponding tests in \texttt{test\_main.cpp} (commit \texttt{2071566}). &
+Started from my own parser implementation, reviewed each proposed adjustment, and confirmed that the checks pass under \texttt{make test}. \\
+\addlinespace
+2026-11-27 &
+Claude Code, Claude Opus~5.5 &
+Clarify build and README requirements; refine my initial \texttt{main.cpp} and Makefile targets. &
+\texttt{main.cpp} and \texttt{Makefile} (commit \texttt{43fbfc9}). &
+Both files originated from my own drafts; reviewed the suggested refinements and verified clean builds and tests with \texttt{make} and \texttt{make test}. \\
+\addlinespace
+2026-11-29 &
+Claude Code, Claude Opus~5.5 &
+Clarify the Phase~3 experiment requirements; draft the P1--P6 prediction runner and the traitor-setting matrix; refine my writers for the predictions table, the matrix table and \texttt{runs.csv}. &
+Prediction runner, 1{,}122-run matrix and their table and CSV writers in \texttt{experiments.cpp} (commits \texttt{8170381}, \texttt{9a1c459}). &
+Reviewed the drafted code before committing; confirmed that P1--P6 outputs match Table~\ref{tab:predictions} and my hand traces, with \texttt{make experiments} reporting 0 failed checks. \\
+\addlinespace
+2026-12-01 &
+Claude Code, Claude Opus~5.5 &
+Refactor my fault-free cost-growth runs and cost-table writer, and suggest improvements. &
+Cost runs and cost-table writer in \texttt{experiments.cpp} (commit \texttt{2268e08}). &
+Built on my own implementation and reviewed each refactor; cross-checked the attempted-send counts against the closed form of $L(n,m)$. \\
+\addlinespace
+2026-12-05 &
+Claude Code, Claude Opus~5.5 &
+Clarify the smallest legal counterexamples ($f > m$ versus $n < 3m+1$) and interpret the outcomes of runs C1--C3; draft the writer for the counterexample table and traces. &
+Explanations behind the choice of C1--C3; counterexample table writer in \texttt{experiments.cpp} (commit \texttt{1e59dde}). &
+Checked that each run breaks a single hypothesis of Theorem~1; matched the explanations against \texttt{make experiments}, where C1 and C2 break IC1 and C3 succeeds; reviewed the drafted writer before committing. \\
+\addlinespace
+2026-12-09 &
+Claude Code, Claude Opus~5.5 &
+Draft a send cap for oversized runs, a \texttt{substituted\_default} trace field, and tests for local knowledge, a non-zero commander and the cap. &
+\texttt{cli.cpp}, \texttt{trace.cpp}, \texttt{test\_main.cpp} and regenerated traces (commit \texttt{79ef359}). &
+Reviewed the drafted code and revised \texttt{cli.cpp} before committing; \texttt{make test} passes 56 checks and \texttt{make experiments} reports 0 failed checks. \\
+\addlinespace
+2026-12-09 &
+Claude Code, Claude Opus~5.5 &
+Fix the \LaTeX{} layout of the report tables and the algorithm block. &
+Table and algorithm formatting in this report. &
+Compiled the report and inspected the affected pages. \\
+\addlinespace
+\end{longtable}
+\endgroup
+
+\paragraph{What AI did not do.}
+No result, trace, citation or table in this report was produced by AI without running the submitted code.
+The numbers come from \texttt{make experiments} or \texttt{make test}.
 
 \end{document}

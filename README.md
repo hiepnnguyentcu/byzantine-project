@@ -35,7 +35,7 @@ Run the full test suite with one command.
 make test
 ```
 
-- It runs the 51 unit checks in `build/tests`, which print `ALL TESTS PASSED` when they all pass.
+- It runs the 56 unit checks in `build/tests`, which print `ALL TESTS PASSED` when they all pass.
 - It runs `build/experiments`, which prints `Experiments finished with 0 failed checks` when every experiment check passes.
 - It runs one valid command that must succeed.
 - It runs one invalid command with `n=1` that must exit with a nonzero status.
@@ -66,6 +66,9 @@ Trace: build/p3.jsonl
 ```
 
 Run `./build/om help` to print the list of settings.
+
+Each line of the trace is one JSON record of type `run`, `send`, `decision` or `totals`.
+A `send` record with `"substituted_default":true` marks an omitted message, and the receiver used the default value in its place.
 
 ## Experiments
 
@@ -111,6 +114,8 @@ Every setting is one `key=value` word, and the words can come in any order.
 - `tie` is the value a majority vote returns on a tie. It defaults to `retreat`.
 - `out` is the path of the trace file. It defaults to `trace.jsonl`.
 - `allow-extra-faults=yes` allows more than m traitors for an exploratory run. It defaults to `no`.
+
+A run whose message count L(n, m) exceeds 10,000,000 sends is rejected with exit status 2.
 
 A traitor uses one of three behaviors.
 

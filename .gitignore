@@ -1,2 +1,9 @@
 build/
 .vscode
+.DS_Store
+analysis-report/*.aux
+analysis-report/*.log
+analysis-report/*.out
+analysis-report/*.fls
+analysis-report/*.fdb_latexmk
+analysis-report/*.synctex.gz
