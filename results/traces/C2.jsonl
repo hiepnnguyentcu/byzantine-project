@@ -1,0 +1,19 @@
+{"type":"run","n":4,"m":2,"commander":0,"order":"ATTACK","traitors":[{"id":1,"behavior":"equivocate"}],"default":"RETREAT","tie":"RETREAT","majority":"more votes wins and a tie uses the tie value","ordering":"depth-first recursion and ascending receiver ids","corrupt_rule":"send the opposite of the honest value","equivocate_rule":"even id gets ATTACK and odd id gets RETREAT","allow_extra_faults":false,"theorem_applies":false,"randomness":"none"}
+{"type":"send","seq":1,"round":1,"depth":2,"path":[0],"sender":0,"receiver":1,"action":"honest","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":2,"round":1,"depth":2,"path":[0],"sender":0,"receiver":2,"action":"honest","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":3,"round":1,"depth":2,"path":[0],"sender":0,"receiver":3,"action":"honest","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":4,"round":2,"depth":1,"path":[0,1],"sender":1,"receiver":2,"action":"equivocate","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":5,"round":2,"depth":1,"path":[0,1],"sender":1,"receiver":3,"action":"equivocate","delivered":"RETREAT","omitted":false}
+{"type":"send","seq":6,"round":3,"depth":0,"path":[0,1,2],"sender":2,"receiver":3,"action":"honest","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":7,"round":3,"depth":0,"path":[0,1,3],"sender":3,"receiver":2,"action":"honest","delivered":"RETREAT","omitted":false}
+{"type":"send","seq":8,"round":2,"depth":1,"path":[0,2],"sender":2,"receiver":1,"action":"honest","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":9,"round":2,"depth":1,"path":[0,2],"sender":2,"receiver":3,"action":"honest","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":10,"round":3,"depth":0,"path":[0,2,1],"sender":1,"receiver":3,"action":"equivocate","delivered":"RETREAT","omitted":false}
+{"type":"send","seq":11,"round":3,"depth":0,"path":[0,2,3],"sender":3,"receiver":1,"action":"honest","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":12,"round":2,"depth":1,"path":[0,3],"sender":3,"receiver":1,"action":"honest","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":13,"round":2,"depth":1,"path":[0,3],"sender":3,"receiver":2,"action":"honest","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":14,"round":3,"depth":0,"path":[0,3,1],"sender":1,"receiver":2,"action":"equivocate","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":15,"round":3,"depth":0,"path":[0,3,2],"sender":2,"receiver":1,"action":"honest","delivered":"ATTACK","omitted":false}
+{"type":"decision","lieutenant":2,"decision":"ATTACK","inputs":[{"from":0,"value":"ATTACK"},{"from":1,"value":"RETREAT"},{"from":3,"value":"ATTACK"}]}
+{"type":"decision","lieutenant":3,"decision":"RETREAT","inputs":[{"from":0,"value":"ATTACK"},{"from":1,"value":"RETREAT"},{"from":2,"value":"RETREAT"}]}
+{"type":"totals","attempted":15,"delivered":15,"omitted":0,"expected_L":15,"matches_recurrence":true,"ic1":"fail","ic2":"fail"}
