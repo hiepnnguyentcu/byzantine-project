@@ -1,4 +1,5 @@
 #include <iostream>
+#include <map>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -184,11 +185,11 @@ static void TestPredictions() {
         "P5 below threshold violates IC2");
 
   Scenario s6 = MakeScenario(3, 1, "RETREAT");
-  s6.traitors[2] = "corrupt";
+  s6.traitors[2] = "omit";
   RunResult p6 = RunSimulation(s6);
   Check(DecisionOf(p6, 1) == "RETREAT" && p6.ic2 == "pass" &&
-            p6.attempted_messages == 4,
-        "P6 below threshold still satisfies IC2");
+            p6.attempted_messages == 4 && p6.delivered_messages == 3,
+        "P6 below threshold omission still satisfies IC2");
 }
 
 // TestTraitorCommander gives the commander each traitor behavior.
@@ -258,6 +259,108 @@ static void TestInputsAreOwnMessages() {
   Scenario omit = MakeScenario(4, 1, "ATTACK");
   omit.traitors[3] = "omit";
   Check(InputsAreOwnMessages(omit), "P3 votes are own messages or default");
+}
+
+// ReceivedByLieutenant maps each path to the value one lieutenant got on it.
+// It reads only the sends addressed to that lieutenant.
+// An omitted send maps to the default value.
+static std::map<Path, std::string> ReceivedByLieutenant(
+    const Scenario& scenario, const RunResult& result, int lieutenant) {
+  std::map<Path, std::string> received;
+  for (const SendRecord& record : result.sends) {
+    if (record.receiver != lieutenant) {
+      continue;
+    }
+    received[record.path] = record.delivered;
+    if (record.omitted) {
+      received[record.path] = scenario.default_value;
+    }
+  }
+  return received;
+}
+
+// EvaluatePath computes val_i(p) with the report's local evaluation rule.
+// A path of length m + 1 gives the value received on it.
+// A shorter path takes the majority of its received value and the values of
+// the longer paths that reached this lieutenant.
+static std::string EvaluatePath(const Scenario& scenario,
+                                const std::map<Path, std::string>& received,
+                                const Path& path) {
+  std::string direct = received.at(path);
+  if (static_cast<int>(path.size()) == scenario.m + 1) {
+    return direct;
+  }
+  std::vector<Vote> votes;
+  Vote first;
+  first.from = path.back();
+  first.value = direct;
+  votes.push_back(first);
+  for (int id = 0; id < scenario.n; ++id) {
+    Path longer = path;
+    longer.push_back(id);
+    if (received.count(longer) == 0) {
+      continue;
+    }
+    Vote vote;
+    vote.from = id;
+    vote.value = EvaluatePath(scenario, received, longer);
+    votes.push_back(vote);
+  }
+  return Majority(votes, scenario.tie_value);
+}
+
+// DecisionsFromOwnMessages rebuilds every loyal decision from the send log.
+// Each lieutenant's rebuild sees only the sends addressed to it.
+// Every rebuilt value must equal the simulator's decision.
+static bool DecisionsFromOwnMessages(const Scenario& scenario) {
+  RunResult result = RunSimulation(scenario);
+  for (const Decision& decision : result.decisions) {
+    std::map<Path, std::string> received =
+        ReceivedByLieutenant(scenario, result, decision.lieutenant);
+    Path start = {scenario.commander};
+    if (EvaluatePath(scenario, received, start) != decision.value) {
+      return false;
+    }
+  }
+  return !result.decisions.empty();
+}
+
+// TestDecisionsFromOwnMessages checks local knowledge at m = 2 and m = 3.
+static void TestDecisionsFromOwnMessages() {
+  Scenario c2 = MakeScenario(4, 2, "ATTACK");
+  c2.traitors[1] = "equivocate";
+  Check(DecisionsFromOwnMessages(c2), "C2 decisions rebuild from own messages");
+
+  Scenario p4 = MakeScenario(7, 2, "ATTACK");
+  p4.traitors[5] = "equivocate";
+  p4.traitors[6] = "equivocate";
+  Check(DecisionsFromOwnMessages(p4), "P4 decisions rebuild from own messages");
+
+  Scenario deep = MakeScenario(6, 3, "RETREAT");
+  deep.traitors[2] = "omit";
+  deep.traitors[4] = "corrupt";
+  Check(DecisionsFromOwnMessages(deep),
+        "n=6 m=3 decisions rebuild from own messages");
+}
+
+// TestNonZeroCommander runs a qualifying scenario led by commander 3.
+// Every path must start with 3 and IC1 and IC2 must hold.
+static void TestNonZeroCommander() {
+  Scenario scenario = MakeScenario(7, 2, "ATTACK");
+  scenario.commander = 3;
+  scenario.traitors[0] = "equivocate";
+  scenario.traitors[5] = "equivocate";
+  RunResult result = RunSimulation(scenario);
+  bool paths_start_at_commander = true;
+  for (const SendRecord& record : result.sends) {
+    if (record.path[0] != 3) {
+      paths_start_at_commander = false;
+    }
+  }
+  Check(paths_start_at_commander && result.decisions.size() == 4 &&
+            result.attempted_messages == 156 && result.ic1 == "pass" &&
+            result.ic2 == "pass",
+        "commander 3 keeps paths, IC1 and IC2");
 }
 
 // HasRepeatedId checks whether a path lists any process twice.
@@ -400,6 +503,8 @@ static void TestRejectedInputs() {
   Check(Rejects({"n=4", "m=1"}), "reject missing order");
   Check(Rejects(ArgsWith({"allow-extra-faults=maybe"})),
         "reject allow-extra-faults not yes or no");
+  Check(Rejects({"n=20", "m=8", "order=attack"}),
+        "reject run above the send cap");
 }
 
 // TestAcceptedInputs checks the smallest valid run and the exploratory flag.
@@ -429,6 +534,8 @@ int main() {
   TestTraitorCommander();
   TestConfiguredDefaultAndTie();
   TestInputsAreOwnMessages();
+  TestDecisionsFromOwnMessages();
+  TestNonZeroCommander();
   TestPathsAndDepth();
   TestTheoremAtBoundary(4, 1);
   TestTheoremAtBoundary(7, 2);

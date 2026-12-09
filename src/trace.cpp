@@ -78,6 +78,7 @@ static void WriteSendLine(const SendRecord& record, std::ostream& out) {
       << ",\"action\":" << Quoted(record.action)
       << ",\"delivered\":" << delivered
       << ",\"omitted\":" << BoolText(record.omitted)
+      << ",\"substituted_default\":" << BoolText(record.omitted)
       << "}\n";
 }
 

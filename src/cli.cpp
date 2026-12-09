@@ -149,6 +149,24 @@ Scenario ParseArguments(const std::vector<std::string>& args) {
   return scenario;
 }
 
+// kMaxSends is the largest L(n, m) a run may attempt.
+static const long long kMaxSends = 10000000;
+
+// CheckSendCap adds the closed-form terms of L(n, m) one at a time.
+// It throws when the total passes kMaxSends.
+static void CheckSendCap(int n, int m) {
+  long long term = 1;
+  long long total = 0;
+  for (int k = 1; k <= m + 1; ++k) {
+    term = term * (n - k);
+    total = total + term;
+    if (total > kMaxSends) {
+      throw std::invalid_argument(
+          "OM(m) would send more than 10,000,000 messages");
+    }
+  }
+}
+
 // ValidateScenario checks the sizes, the commander ID and the traitor IDs.
 // More than m traitors is allowed only with allow-extra-faults=yes.
 void ValidateScenario(const Scenario& scenario) {
@@ -168,6 +186,7 @@ void ValidateScenario(const Scenario& scenario) {
     throw std::invalid_argument(
         "OM(m) needs m <= n - 2 so every path has distinct members");
   }
+  CheckSendCap(n, m);
   if (scenario.commander < 0 || scenario.commander >= n) {
     throw std::invalid_argument("commander must be between 0 and n - 1");
   }
@@ -197,5 +216,6 @@ std::string UsageText() {
          "  tie=V                   tied-vote value (default retreat)\n"
          "  out=FILE                JSON Lines trace (default trace.jsonl)\n"
          "  allow-extra-faults=yes  allow more than M traitors\n"
+         "Runs with L(n,m) above 10,000,000 sends are rejected\n"
          "Example: om n=4 m=1 order=attack traitors=3:omit\n";
 }

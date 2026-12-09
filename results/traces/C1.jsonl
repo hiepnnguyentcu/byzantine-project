@@ -1,6 +1,6 @@
 {"type":"run","n":3,"m":0,"commander":0,"order":"ATTACK","traitors":[{"id":0,"behavior":"equivocate"}],"default":"RETREAT","tie":"RETREAT","majority":"more votes wins and a tie uses the tie value","ordering":"depth-first recursion and ascending receiver ids","corrupt_rule":"send the opposite of the honest value","equivocate_rule":"even id gets ATTACK and odd id gets RETREAT","allow_extra_faults":true,"theorem_applies":false,"randomness":"none"}
-{"type":"send","seq":1,"round":1,"depth":0,"path":[0],"sender":0,"receiver":1,"action":"equivocate","delivered":"RETREAT","omitted":false}
-{"type":"send","seq":2,"round":1,"depth":0,"path":[0],"sender":0,"receiver":2,"action":"equivocate","delivered":"ATTACK","omitted":false}
+{"type":"send","seq":1,"round":1,"depth":0,"path":[0],"sender":0,"receiver":1,"action":"equivocate","delivered":"RETREAT","omitted":false,"substituted_default":false}
+{"type":"send","seq":2,"round":1,"depth":0,"path":[0],"sender":0,"receiver":2,"action":"equivocate","delivered":"ATTACK","omitted":false,"substituted_default":false}
 {"type":"decision","lieutenant":1,"decision":"RETREAT","inputs":[{"from":0,"value":"RETREAT"}]}
 {"type":"decision","lieutenant":2,"decision":"ATTACK","inputs":[{"from":0,"value":"ATTACK"}]}
 {"type":"totals","attempted":2,"delivered":2,"omitted":0,"expected_L":2,"matches_recurrence":true,"ic1":"fail","ic2":"not_applicable"}
