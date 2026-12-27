@@ -101,6 +101,33 @@ Each counterexample can also be rerun on its own.
 
 The program exits with a nonzero status when any check fails.
 
+## TLA+ model
+
+The `tla` folder holds a TLA+ specification of OM(m) that follows `src/simulator.cpp`.
+A traitor in the model can send ATTACK, RETREAT or nothing to each receiver, which covers more cases than the three behaviors of the simulator.
+The TLC model checker tests IC1, IC2 and the message count L(n, m).
+
+- `OralMessages.tla` is the specification.
+- `RandomOralMessages.tla` samples random traitor messages for sizes that are too large to check in full.
+- `n4m1.cfg` and `n5m1.cfg` check every case, and all properties hold.
+- `n3m1.cfg`, `n4m2.cfg`, `n6m2_random.cfg` and `n3m0_extra_fault.cfg` fall outside the theorem, and TLC reports a violation of IC1 or IC2.
+- `n7m2_random.cfg` samples random runs. No violation was found in 24,000 runs.
+
+These results cover only the listed sizes and do not prove the theorem for every n and m.
+
+TLC needs Java and `tla2tools.jar`, which comes with the TLA+ Toolbox.
+The simulator and `make test` do not need either one.
+Run these commands from the project root.
+
+```
+cd tla
+JAR="/Applications/TLA+ Toolbox.app/Contents/Eclipse/tla2tools.jar"
+java -cp "$JAR" tlc2.TLC -metadir ../build/tlc -config n4m1.cfg OralMessages.tla
+java -cp "$JAR" tlc2.TLC -metadir ../build/tlc -simulate num=2000 -config n7m2_random.cfg RandomOralMessages.tla
+```
+
+The `num` option sets the number of random runs for each TLC worker.
+
 ## Settings
 
 Every setting is one `key=value` word, and the words can come in any order.
